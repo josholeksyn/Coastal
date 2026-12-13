@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Coastal Math Unit Tests</title>
+  <style>
+    body { font-family: monospace; background: #111; color: #eee; padding: 20px; }
+    .pass { color: #4ade80; }
+    .fail { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h2>Phase 1 Math Unit Tests</h2>
+  <pre id="out">Running...</pre>
+  <script type="module">
+    import { fbm2D, ridgedFbm2D } from '../src/math/noise.js';
+    import { evalCoastSpline, evalCoastSplineFrame } from '../src/math/road_spline.js';
+    import { sampleTerrainHeight, buildTerrainChunkData } from '../src/math/coastal_terrain.js';
+
+    const results = [];
+    function assert(cond, name) {
+      results.push({ ok: !!cond, name });
+    }
+
+    // 1. Noise determinism & range
+    const n1 = fbm2D(12.34, 56.78, 4, 1337);
+    const n2 = fbm2D(12.34, 56.78, 4, 1337);
+    assert(n1 === n2 && n1 >= 0 && n1 <= 1, 'fbm2D deterministic and in [0,1]');
+
+    const r1 = ridgedFbm2D(8.5, -14.2, 4, 4242);
+    assert(r1 >= 0 && r1 <= 1, 'ridgedFbm2D in [0,1]');
+
+    // 2. Spline C1 continuity & unit tangent
+    const fA = evalCoastSplineFrame(100.0);
+    const fB = evalCoastSplineFrame(100.01);
+    const tanLen = Math.hypot(fA.tx, fA.ty, fA.tz);
+    assert(Math.abs(tanLen - 1.0) < 1e-6, 'spline tangent is unit length');
+    assert(Math.abs(fA.x - fB.x) < 0.05 && Math.abs(fA.y - fB.y) < 0.05, 'spline is continuous');
+
+    // 3. Terrain inland mountain vs ocean drop-off
+    const sp = evalCoastSpline(200);
+    const hInland = sampleTerrainHeight(sp.x - 160, 200);
+    const hBench = sampleTerrainHeight(sp.x, 200);
+    const hOcean = sampleTerrainHeight(sp.x + 140, 200);
+    assert(hInland > hBench + 40, 'inland terrain rises sharply above coastal bench');
+    assert(hOcean < 0, 'oceanward terrain drops below sea level');
+
+    // 4. Chunk seam equality: last row of chunk 0 === first row of chunk 1
+    const c0 = buildTerrainChunkData({ zStart: 0, chunkLength: 120, segX: 32, segZ: 24 });
+    const c1 = buildTerrainChunkData({ zStart: 120, chunkLength: 120, segX: 32, segZ: 24 });
+    let maxPosDiff = 0;
+    let maxNormDiff = 0;
+    const lastRowOffset = c0.rows - 1;
+    for (let ix = 0; ix < c0.cols; ix++) {
+      const i0 = (lastRowOffset * c0.cols + ix) * 3;
+      const i1 = ix * 3;
+      for (let k = 0; k < 3; k++) {
+        maxPosDiff = Math.max(maxPosDiff, Math.abs(c0.positions[i0 + k] - c1.positions[i1 + k]));
+        maxNormDiff = Math.max(maxNormDiff, Math.abs(c0.normals[i0 + k] - c1.normals[i1 + k]));
+      }
+    }
+    assert(maxPosDiff < 1e-5, `chunk seam positions match (maxDiff=${maxPosDiff})`);
+    assert(maxNormDiff < 1e-5, `chunk seam normals match (maxDiff=${maxNormDiff})`);
+
+    const passed = results.filter(r => r.ok).length;
+    const out = document.getElementById('out');
+    out.innerHTML = results.map(r => `<div class="${r.ok ? 'pass' : 'fail'}">${r.ok ? 'PASS' : 'FAIL'}: ${r.name}</div>`).join('') +
+      `\nSummary: ${passed}/${results.length} passed`;
+    window.__testSummary = { passed, total: results.length };
+  </script>
+</body>
+</html>
