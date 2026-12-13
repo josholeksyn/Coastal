@@ -32,6 +32,7 @@ class CoastalRenderer(
 
     @Volatile var timeMode: Int = CoastalSettings.TIME_MODE_DEVICE
     @Volatile var timeOfDayHours: Float = 12f
+    @Volatile var weatherMode: Int = CoastalSettings.WEATHER_AUTO
     @Volatile var isFoggy: Boolean = false
     @Volatile var speed: Float = 5f
     @Volatile var heightOffset: Float = 90f
@@ -53,6 +54,7 @@ class CoastalRenderer(
     @Volatile var isPaused: Boolean = false
     @Volatile var parallaxInput: Float = 0f
     @Volatile var targetFps: Int = 60 // 0 = uncapped, 30 or 60 = paced
+    @Volatile var externalPacing: Boolean = false // true when Choreographer drives RENDERMODE_WHEN_DIRTY
 
     @Volatile private var needsRebuild = false
 
@@ -74,13 +76,37 @@ class CoastalRenderer(
     private val chunksBehind = 1
     private val rebaseThreshold = 600f
 
-    private var terrainProg = 0
-    private var oceanProg = 0
-    private var skyProg = 0
-    private var roadProg = 0
-    private var guardrailProg = 0
-    private var foliageProg = 0
-    private var seaStackProg = 0
+    private class ProgramUniforms(val prog: Int) {
+        val uModel = GLES30.glGetUniformLocation(prog, "uModel")
+        val uViewProj = GLES30.glGetUniformLocation(prog, "uViewProj")
+        val uWorldOffset = GLES30.glGetUniformLocation(prog, "uWorldOffset")
+        val uCamLocalPos = GLES30.glGetUniformLocation(prog, "uCamLocalPos")
+        val uTime = GLES30.glGetUniformLocation(prog, "uTime")
+        val uMoonDir = GLES30.glGetUniformLocation(prog, "uMoonDir")
+        val uNightAmount = GLES30.glGetUniformLocation(prog, "uNightAmount")
+        val uCloudCover = GLES30.glGetUniformLocation(prog, "uCloudCover")
+        val uStormAmount = GLES30.glGetUniformLocation(prog, "uStormAmount")
+        val uCameraWorldPos = GLES30.glGetUniformLocation(prog, "uCameraWorldPos")
+        val uSunDir = GLES30.glGetUniformLocation(prog, "uSunDir")
+        val uSunColor = GLES30.glGetUniformLocation(prog, "uSunColor")
+        val uAmbientColor = GLES30.glGetUniformLocation(prog, "uAmbientColor")
+        val uSkyTop = GLES30.glGetUniformLocation(prog, "uSkyTop")
+        val uSkyHorizon = GLES30.glGetUniformLocation(prog, "uSkyHorizon")
+        val uFogColor = GLES30.glGetUniformLocation(prog, "uFogColor")
+        val uFogDensity = GLES30.glGetUniformLocation(prog, "uFogDensity")
+        val uWaterShallow = GLES30.glGetUniformLocation(prog, "uWaterShallow")
+        val uWaterDeep = GLES30.glGetUniformLocation(prog, "uWaterDeep")
+        val uIncludeRoad = GLES30.glGetUniformLocation(prog, "uIncludeRoad")
+    }
+
+    private lateinit var terrainU: ProgramUniforms
+    private lateinit var oceanU: ProgramUniforms
+    private lateinit var skyU: ProgramUniforms
+    private lateinit var roadU: ProgramUniforms
+    private lateinit var guardrailU: ProgramUniforms
+    private lateinit var foliageU: ProgramUniforms
+    private lateinit var canopyU: ProgramUniforms
+    private lateinit var seaStackU: ProgramUniforms
 
     private var skyVao = 0
     private var skyIdxCount = 0
@@ -95,6 +121,7 @@ class CoastalRenderer(
         val terrain: TerrainChunkData,
         val road: RoadChunkData?,
         val guardrail: GuardrailChunkData?,
+        val canopy: CanopyShellData?,
         val scrub: InstanceBatch,
         val grove: InstanceBatch,
         val seaStack: InstanceBatch,
@@ -107,6 +134,8 @@ class CoastalRenderer(
         val roadIdxCount: Int,
         val guardrailVao: Int,
         val guardrailIdxCount: Int,
+        val canopyVao: Int,
+        val canopyIdxCount: Int,
         val scrubVao: Int,
         val scrubCount: Int,
         val groveVao: Int,
@@ -132,13 +161,14 @@ class CoastalRenderer(
         GLES30.glEnable(GLES30.GL_CULL_FACE)
         GLES30.glCullFace(GLES30.GL_BACK)
 
-        terrainProg = createProgram(Shaders.TERRAIN_VERT, Shaders.TERRAIN_FRAG)
-        oceanProg = createProgram(Shaders.OCEAN_VERT, Shaders.OCEAN_FRAG)
-        skyProg = createProgram(Shaders.SKY_VERT, Shaders.SKY_FRAG)
-        roadProg = createProgram(Shaders.ROAD_VERT, Shaders.ROAD_FRAG)
-        guardrailProg = createProgram(Shaders.GUARDRAIL_VERT, Shaders.GUARDRAIL_FRAG)
-        foliageProg = createProgram(Shaders.FOLIAGE_VERT, Shaders.FOLIAGE_FRAG)
-        seaStackProg = createProgram(Shaders.FOLIAGE_VERT, Shaders.SEA_STACK_FRAG)
+        terrainU = ProgramUniforms(createProgram(Shaders.TERRAIN_VERT, Shaders.TERRAIN_FRAG))
+        oceanU = ProgramUniforms(createProgram(Shaders.OCEAN_VERT, Shaders.OCEAN_FRAG))
+        skyU = ProgramUniforms(createProgram(Shaders.SKY_VERT, Shaders.SKY_FRAG))
+        roadU = ProgramUniforms(createProgram(Shaders.ROAD_VERT, Shaders.ROAD_FRAG))
+        guardrailU = ProgramUniforms(createProgram(Shaders.GUARDRAIL_VERT, Shaders.GUARDRAIL_FRAG))
+        foliageU = ProgramUniforms(createProgram(Shaders.FOLIAGE_VERT, Shaders.FOLIAGE_FRAG))
+        canopyU = ProgramUniforms(createProgram(Shaders.CANOPY_VERT, Shaders.FOLIAGE_FRAG))
+        seaStackU = ProgramUniforms(createProgram(Shaders.FOLIAGE_VERT, Shaders.SEA_STACK_FRAG))
 
         initSkyDome()
         initOceanPlane()
@@ -184,7 +214,20 @@ class CoastalRenderer(
         }
         parallaxSmooth += (parallaxInput - parallaxSmooth) * min(1f, dt * 5f)
 
-        val p = AtmosphereModel.evaluate(timeOfDayHours, isFoggy)
+        val (cloudCover, stormAmount) = when (weatherMode) {
+            CoastalSettings.WEATHER_CLEAR -> Pair(0.16f, 0f)
+            CoastalSettings.WEATHER_PARTLY_CLOUDY -> Pair(0.48f, 0f)
+            CoastalSettings.WEATHER_OVERCAST -> Pair(0.84f, 0.10f)
+            CoastalSettings.WEATHER_STORMY -> Pair(0.95f, 1.0f)
+            else -> {
+                // Auto (Varying): starts Partly Cloudy and drifts Clear <-> Overcast <-> Stormy
+                val phase = 0.5f - 0.5f * kotlin.math.cos(simTime * 0.045f + 1.35f)
+                val cover = 0.16f + phase * 0.78f
+                val storm = ((phase - 0.72f) / 0.28f).coerceIn(0f, 1f)
+                Pair(cover, storm)
+            }
+        }
+        val p = AtmosphereModel.evaluate(timeOfDayHours, isFoggy, cloudCover, stormAmount)
 
         updateChunksAsync()
 
@@ -217,27 +260,29 @@ class CoastalRenderer(
         // 1. Sky Dome
         GLES30.glDisable(GLES30.GL_CULL_FACE)
         GLES30.glDepthMask(false)
-        GLES30.glUseProgram(skyProg)
-        GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(skyProg, "uViewProj"), 1, false, viewProjMat, 0)
-        GLES30.glUniform3f(GLES30.glGetUniformLocation(skyProg, "uCamLocalPos"), camWorldX, camWorldY, camLocalZ)
-        GLES30.glUniform1f(GLES30.glGetUniformLocation(skyProg, "uTime"), simTime)
-        GLES30.glUniform3fv(GLES30.glGetUniformLocation(skyProg, "uMoonDir"), 1, p.moonDir, 0)
-        GLES30.glUniform1f(GLES30.glGetUniformLocation(skyProg, "uNightAmount"), p.nightAmount)
-        setAtmosphereUniforms(skyProg, p, camWorldX, camWorldY, camWorldZ, useSolarDir = true)
+        GLES30.glUseProgram(skyU.prog)
+        GLES30.glUniformMatrix4fv(skyU.uViewProj, 1, false, viewProjMat, 0)
+        GLES30.glUniform3f(skyU.uCamLocalPos, camWorldX, camWorldY, camLocalZ)
+        GLES30.glUniform1f(skyU.uTime, simTime)
+        GLES30.glUniform3fv(skyU.uMoonDir, 1, p.moonDir, 0)
+        GLES30.glUniform1f(skyU.uNightAmount, p.nightAmount)
+        GLES30.glUniform1f(skyU.uCloudCover, p.cloudCover)
+        GLES30.glUniform1f(skyU.uStormAmount, p.stormAmount)
+        setAtmosphereUniforms(skyU, p, camWorldX, camWorldY, camWorldZ, useSolarDir = true)
         GLES30.glBindVertexArray(skyVao)
         GLES30.glDrawElements(GLES30.GL_TRIANGLES, skyIdxCount, GLES30.GL_UNSIGNED_INT, 0)
         GLES30.glDepthMask(true)
         GLES30.glEnable(GLES30.GL_CULL_FACE)
 
         // 2. Ocean Plane
-        GLES30.glUseProgram(oceanProg)
+        GLES30.glUseProgram(oceanU.prog)
         Matrix.setIdentityM(modelMat, 0)
         Matrix.translateM(modelMat, 0, camWorldX + 400f, 0f, camLocalZ + 400f)
-        GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(oceanProg, "uModel"), 1, false, modelMat, 0)
-        GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(oceanProg, "uViewProj"), 1, false, viewProjMat, 0)
-        GLES30.glUniform3f(GLES30.glGetUniformLocation(oceanProg, "uWorldOffset"), 0f, 0f, originZ)
-        GLES30.glUniform1f(GLES30.glGetUniformLocation(oceanProg, "uTime"), simTime)
-        setAtmosphereUniforms(oceanProg, p, camWorldX, camWorldY, camWorldZ)
+        GLES30.glUniformMatrix4fv(oceanU.uModel, 1, false, modelMat, 0)
+        GLES30.glUniformMatrix4fv(oceanU.uViewProj, 1, false, viewProjMat, 0)
+        GLES30.glUniform3f(oceanU.uWorldOffset, 0f, 0f, originZ)
+        GLES30.glUniform1f(oceanU.uTime, simTime)
+        setAtmosphereUniforms(oceanU, p, camWorldX, camWorldY, camWorldZ)
         GLES30.glBindVertexArray(oceanVao)
         GLES30.glDrawElements(GLES30.GL_TRIANGLES, 6, GLES30.GL_UNSIGNED_INT, 0)
 
@@ -246,11 +291,12 @@ class CoastalRenderer(
         Matrix.translateM(modelMat, 0, 0f, 0f, -originZ)
 
         // 3. Terrain Chunks
-        GLES30.glUseProgram(terrainProg)
-        GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(terrainProg, "uModel"), 1, false, modelMat, 0)
-        GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(terrainProg, "uViewProj"), 1, false, viewProjMat, 0)
-        GLES30.glUniform3f(GLES30.glGetUniformLocation(terrainProg, "uWorldOffset"), 0f, 0f, originZ)
-        setAtmosphereUniforms(terrainProg, p, camWorldX, camWorldY, camWorldZ)
+        GLES30.glUseProgram(terrainU.prog)
+        GLES30.glUniformMatrix4fv(terrainU.uModel, 1, false, modelMat, 0)
+        GLES30.glUniformMatrix4fv(terrainU.uViewProj, 1, false, viewProjMat, 0)
+        GLES30.glUniform3f(terrainU.uWorldOffset, 0f, 0f, originZ)
+        GLES30.glUniform1f(terrainU.uIncludeRoad, if (includeRoad) 1f else 0f)
+        setAtmosphereUniforms(terrainU, p, camWorldX, camWorldY, camWorldZ)
         for (chunk in activeChunks.values) {
             GLES30.glBindVertexArray(chunk.terrainVao)
             GLES30.glDrawElements(GLES30.GL_TRIANGLES, chunk.terrainIdxCount, GLES30.GL_UNSIGNED_INT, 0)
@@ -260,11 +306,11 @@ class CoastalRenderer(
         if (includeRoad) {
             GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
             GLES30.glPolygonOffset(-2f, -2f)
-            GLES30.glUseProgram(roadProg)
-            GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(roadProg, "uModel"), 1, false, modelMat, 0)
-            GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(roadProg, "uViewProj"), 1, false, viewProjMat, 0)
-            GLES30.glUniform3f(GLES30.glGetUniformLocation(roadProg, "uWorldOffset"), 0f, 0f, originZ)
-            setAtmosphereUniforms(roadProg, p, camWorldX, camWorldY, camWorldZ)
+            GLES30.glUseProgram(roadU.prog)
+            GLES30.glUniformMatrix4fv(roadU.uModel, 1, false, modelMat, 0)
+            GLES30.glUniformMatrix4fv(roadU.uViewProj, 1, false, viewProjMat, 0)
+            GLES30.glUniform3f(roadU.uWorldOffset, 0f, 0f, originZ)
+            setAtmosphereUniforms(roadU, p, camWorldX, camWorldY, camWorldZ)
             for (chunk in activeChunks.values) {
                 if (chunk.roadVao != 0) {
                     GLES30.glBindVertexArray(chunk.roadVao)
@@ -273,11 +319,11 @@ class CoastalRenderer(
             }
             GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
 
-            GLES30.glUseProgram(guardrailProg)
-            GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(guardrailProg, "uModel"), 1, false, modelMat, 0)
-            GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(guardrailProg, "uViewProj"), 1, false, viewProjMat, 0)
-            GLES30.glUniform3f(GLES30.glGetUniformLocation(guardrailProg, "uWorldOffset"), 0f, 0f, originZ)
-            setAtmosphereUniforms(guardrailProg, p, camWorldX, camWorldY, camWorldZ)
+            GLES30.glUseProgram(guardrailU.prog)
+            GLES30.glUniformMatrix4fv(guardrailU.uModel, 1, false, modelMat, 0)
+            GLES30.glUniformMatrix4fv(guardrailU.uViewProj, 1, false, viewProjMat, 0)
+            GLES30.glUniform3f(guardrailU.uWorldOffset, 0f, 0f, originZ)
+            setAtmosphereUniforms(guardrailU, p, camWorldX, camWorldY, camWorldZ)
             for (chunk in activeChunks.values) {
                 if (chunk.guardrailVao != 0) {
                     GLES30.glBindVertexArray(chunk.guardrailVao)
@@ -286,13 +332,25 @@ class CoastalRenderer(
             }
         }
 
-        // 5. Instanced Scrub & Tree Groves (draw near/midground chunks <= 840m ahead)
+        // 5a. Continuous Forest Canopy Shells (<= 1080m ahead)
         val currentIdx = floor(worldZ / chunkLength).toInt()
-        GLES30.glUseProgram(foliageProg)
-        GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(foliageProg, "uModel"), 1, false, modelMat, 0)
-        GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(foliageProg, "uViewProj"), 1, false, viewProjMat, 0)
-        GLES30.glUniform3f(GLES30.glGetUniformLocation(foliageProg, "uWorldOffset"), 0f, 0f, originZ)
-        setAtmosphereUniforms(foliageProg, p, camWorldX, camWorldY, camWorldZ)
+        GLES30.glUseProgram(canopyU.prog)
+        GLES30.glUniformMatrix4fv(canopyU.uModel, 1, false, modelMat, 0)
+        GLES30.glUniformMatrix4fv(canopyU.uViewProj, 1, false, viewProjMat, 0)
+        GLES30.glUniform3f(canopyU.uWorldOffset, 0f, 0f, originZ)
+        setAtmosphereUniforms(canopyU, p, camWorldX, camWorldY, camWorldZ)
+        for ((idx, chunk) in activeChunks) {
+            if (idx > currentIdx + 9 || chunk.canopyVao == 0) continue
+            GLES30.glBindVertexArray(chunk.canopyVao)
+            GLES30.glDrawElements(GLES30.GL_TRIANGLES, chunk.canopyIdxCount, GLES30.GL_UNSIGNED_INT, 0)
+        }
+
+        // 5b. Instanced Scrub & Edge Tree Groves (draw near/midground chunks <= 840m ahead)
+        GLES30.glUseProgram(foliageU.prog)
+        GLES30.glUniformMatrix4fv(foliageU.uModel, 1, false, modelMat, 0)
+        GLES30.glUniformMatrix4fv(foliageU.uViewProj, 1, false, viewProjMat, 0)
+        GLES30.glUniform3f(foliageU.uWorldOffset, 0f, 0f, originZ)
+        setAtmosphereUniforms(foliageU, p, camWorldX, camWorldY, camWorldZ)
         for ((idx, chunk) in activeChunks) {
             if (idx > currentIdx + 7) continue
             if (chunk.scrubCount > 0) {
@@ -318,12 +376,12 @@ class CoastalRenderer(
         }
 
         // 6. Instanced Coastal Sea Stacks
-        GLES30.glUseProgram(seaStackProg)
-        GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(seaStackProg, "uModel"), 1, false, modelMat, 0)
-        GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(seaStackProg, "uViewProj"), 1, false, viewProjMat, 0)
-        GLES30.glUniform3f(GLES30.glGetUniformLocation(seaStackProg, "uWorldOffset"), 0f, 0f, originZ)
-        GLES30.glUniform1f(GLES30.glGetUniformLocation(seaStackProg, "uTime"), simTime)
-        setAtmosphereUniforms(seaStackProg, p, camWorldX, camWorldY, camWorldZ)
+        GLES30.glUseProgram(seaStackU.prog)
+        GLES30.glUniformMatrix4fv(seaStackU.uModel, 1, false, modelMat, 0)
+        GLES30.glUniformMatrix4fv(seaStackU.uViewProj, 1, false, viewProjMat, 0)
+        GLES30.glUniform3f(seaStackU.uWorldOffset, 0f, 0f, originZ)
+        GLES30.glUniform1f(seaStackU.uTime, simTime)
+        setAtmosphereUniforms(seaStackU, p, camWorldX, camWorldY, camWorldZ)
         for ((idx, chunk) in activeChunks) {
             if (idx > currentIdx + 8) continue
             if (chunk.seaStackCount > 0) {
@@ -349,22 +407,24 @@ class CoastalRenderer(
             onStatsUpdate(fps, camWorldZ.toInt(), activeChunks.size, timeOfDayHours, heightOffset)
         }
 
-        val cap = targetFps
-        if (cap > 0) {
-            val targetNanos = 1_000_000_000L / cap
-            val elapsed = System.nanoTime() - now
-            val sleepMs = (targetNanos - elapsed) / 1_000_000L
-            if (sleepMs > 1L) {
-                try {
-                    Thread.sleep(sleepMs)
-                } catch (_: InterruptedException) {
+        if (!externalPacing) {
+            val cap = targetFps
+            if (cap > 0) {
+                val targetNanos = 1_000_000_000L / cap
+                val elapsed = System.nanoTime() - now
+                val sleepMs = (targetNanos - elapsed) / 1_000_000L
+                if (sleepMs > 1L) {
+                    try {
+                        Thread.sleep(sleepMs)
+                    } catch (_: InterruptedException) {
+                    }
                 }
             }
         }
     }
 
     private fun setAtmosphereUniforms(
-        prog: Int,
+        u: ProgramUniforms,
         p: AtmospherePreset,
         cx: Float,
         cy: Float,
@@ -372,16 +432,16 @@ class CoastalRenderer(
         useSolarDir: Boolean = false,
     ) {
         val dir = if (useSolarDir) p.sunDir else p.lightDir
-        GLES30.glUniform3f(GLES30.glGetUniformLocation(prog, "uCameraWorldPos"), cx, cy, cz)
-        GLES30.glUniform3fv(GLES30.glGetUniformLocation(prog, "uSunDir"), 1, dir, 0)
-        GLES30.glUniform3fv(GLES30.glGetUniformLocation(prog, "uSunColor"), 1, p.sunColor, 0)
-        GLES30.glUniform3fv(GLES30.glGetUniformLocation(prog, "uAmbientColor"), 1, p.ambientColor, 0)
-        GLES30.glUniform3fv(GLES30.glGetUniformLocation(prog, "uSkyTop"), 1, p.skyTop, 0)
-        GLES30.glUniform3fv(GLES30.glGetUniformLocation(prog, "uSkyHorizon"), 1, p.skyHorizon, 0)
-        GLES30.glUniform3fv(GLES30.glGetUniformLocation(prog, "uFogColor"), 1, p.fogColor, 0)
-        GLES30.glUniform1f(GLES30.glGetUniformLocation(prog, "uFogDensity"), p.fogDensity)
-        GLES30.glUniform3fv(GLES30.glGetUniformLocation(prog, "uWaterShallow"), 1, p.waterShallow, 0)
-        GLES30.glUniform3fv(GLES30.glGetUniformLocation(prog, "uWaterDeep"), 1, p.waterDeep, 0)
+        GLES30.glUniform3f(u.uCameraWorldPos, cx, cy, cz)
+        GLES30.glUniform3fv(u.uSunDir, 1, dir, 0)
+        GLES30.glUniform3fv(u.uSunColor, 1, p.sunColor, 0)
+        GLES30.glUniform3fv(u.uAmbientColor, 1, p.ambientColor, 0)
+        GLES30.glUniform3fv(u.uSkyTop, 1, p.skyTop, 0)
+        GLES30.glUniform3fv(u.uSkyHorizon, 1, p.skyHorizon, 0)
+        GLES30.glUniform3fv(u.uFogColor, 1, p.fogColor, 0)
+        GLES30.glUniform1f(u.uFogDensity, p.fogDensity)
+        GLES30.glUniform3fv(u.uWaterShallow, 1, p.waterShallow, 0)
+        GLES30.glUniform3fv(u.uWaterDeep, 1, p.waterDeep, 0)
     }
 
     private fun updateChunksAsync() {
@@ -440,6 +500,12 @@ class CoastalRenderer(
                     )
                     val rData = if (roadSnap) RoadSpline.buildRoadChunkData(zStart = zStart, chunkLength = chunkLength) else null
                     val gData = if (roadSnap) RoadSpline.buildGuardrailChunkData(zStart = zStart, chunkLength = chunkLength) else null
+                    val canopyData = CanopyShellBuilder.buildCanopyChunkData(
+                        zStart = zStart,
+                        chunkLength = chunkLength,
+                        steepness = steepSnap,
+                        includeRoad = roadSnap,
+                    )
                     val (scrub, grove, stack) = VegetationBuilder.buildChunkInstances(
                         zStart = zStart,
                         chunkLength = chunkLength,
@@ -447,7 +513,7 @@ class CoastalRenderer(
                         includeRoad = roadSnap,
                     )
                     if (generationId.get() == gen) {
-                        readyChunks[idx] = CpuChunkPayload(gen, tData, rData, gData, scrub, grove, stack)
+                        readyChunks[idx] = CpuChunkPayload(gen, tData, rData, gData, canopyData, scrub, grove, stack)
                     }
                 }
             }
@@ -465,11 +531,12 @@ class CoastalRenderer(
     }
 
     private fun deleteChunk(chunk: GpuChunk) {
-        val vaos = IntArray(6)
+        val vaos = IntArray(7)
         var n = 0
         if (chunk.terrainVao != 0) vaos[n++] = chunk.terrainVao
         if (chunk.roadVao != 0) vaos[n++] = chunk.roadVao
         if (chunk.guardrailVao != 0) vaos[n++] = chunk.guardrailVao
+        if (chunk.canopyVao != 0) vaos[n++] = chunk.canopyVao
         if (chunk.scrubVao != 0) vaos[n++] = chunk.scrubVao
         if (chunk.groveVao != 0) vaos[n++] = chunk.groveVao
         if (chunk.seaStackVao != 0) vaos[n++] = chunk.seaStackVao
@@ -478,7 +545,7 @@ class CoastalRenderer(
     }
 
     private fun uploadCpuChunk(p: CpuChunkPayload): GpuChunk {
-        val vboList = ArrayList<Int>(16)
+        val vboList = ArrayList<Int>(20)
 
         val tVao = createVao()
         vboList.add(bindFloatVbo(0, 3, p.terrain.positions))
@@ -505,6 +572,17 @@ class CoastalRenderer(
             gIdxCount = p.guardrail.indices.size
         }
 
+        var cVao = 0
+        var cIdxCount = 0
+        if (p.canopy != null) {
+            cVao = createVao()
+            vboList.add(bindFloatVbo(0, 3, p.canopy.positions))
+            vboList.add(bindFloatVbo(1, 3, p.canopy.normals))
+            vboList.add(bindFloatVbo(2, 1, p.canopy.crownHeights))
+            vboList.add(bindIndexVbo(p.canopy.indices))
+            cIdxCount = p.canopy.indices.size
+        }
+
         val sVao = if (p.scrub.count > 0) buildInstancedVao(scrubMesh, p.scrub, vboList) else 0
         val grVao = if (p.grove.count > 0) buildInstancedVao(groveMesh, p.grove, vboList) else 0
         val stVao = if (p.seaStack.count > 0) buildInstancedVao(seaStackMesh, p.seaStack, vboList) else 0
@@ -517,6 +595,8 @@ class CoastalRenderer(
             roadIdxCount = rIdxCount,
             guardrailVao = gVao,
             guardrailIdxCount = gIdxCount,
+            canopyVao = cVao,
+            canopyIdxCount = cIdxCount,
             scrubVao = sVao,
             scrubCount = p.scrub.count,
             groveVao = grVao,

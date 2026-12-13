@@ -131,19 +131,61 @@ object VegetationBuilder {
         )
     }
 
+    private fun buildIrregularConicalCrown(
+        radius: Float,
+        height: Float,
+        tx: Float,
+        ty: Float,
+        tz: Float,
+        sides: Int = 7,
+    ): MeshData {
+        // Tapered 2-tier coastal pine/cypress silhouette with organic vertex perturbation
+        val pos = ArrayList<Float>()
+        val norm = ArrayList<Float>()
+        val idx = ArrayList<Int>()
+
+        fun addRing(r: Float, y: Float, wobble: Float): Int {
+            val start = pos.size / 3
+            for (i in 0 until sides) {
+                val a = (i.toFloat() / sides) * (2f * PI.toFloat())
+                val rr = r * (1f + wobble * sin(a * 3f + tx + tz))
+                val x = cos(a) * rr + tx
+                val z = sin(a) * rr + tz
+                pos.add(x); pos.add(y + ty); pos.add(z)
+                val nx = cos(a); val nz = sin(a)
+                val nl = hypot(nx, hypot(0.45f, nz))
+                norm.add(nx / nl); norm.add(0.45f / nl); norm.add(nz / nl)
+            }
+            return start
+        }
+
+        val base = addRing(radius, 0f, 0.18f)
+        val mid = addRing(radius * 0.62f, height * 0.52f, 0.22f)
+        val tipIdx = pos.size / 3
+        pos.add(tx + 0.12f); pos.add(height + ty); pos.add(tz - 0.1f)
+        norm.add(0f); norm.add(1f); norm.add(0f)
+
+        for (i in 0 until sides) {
+            val next = (i + 1) % sides
+            idx.add(base + i); idx.add(base + next); idx.add(mid + i)
+            idx.add(mid + i); idx.add(base + next); idx.add(mid + next)
+            idx.add(mid + i); idx.add(mid + next); idx.add(tipIdx)
+        }
+        return MeshData(pos.toFloatArray(), norm.toFloatArray(), idx.toIntArray())
+    }
+
     fun createTreeGroveMesh(): MeshData {
+        // Irregular multi-lobed conical coastal pine/cypress grove (no spherical balls)
         val trees = arrayOf(
-            floatArrayOf(0.0f, 0.0f, 2.1f, 4.4f),
-            floatArrayOf(2.4f, 1.5f, 1.8f, 3.5f),
-            floatArrayOf(-2.2f, 1.8f, 1.9f, 3.9f),
-            floatArrayOf(1.8f, -2.3f, 1.7f, 3.2f),
-            floatArrayOf(-2.0f, -1.9f, 2.0f, 4.1f),
-            floatArrayOf(0.2f, 3.0f, 1.5f, 2.8f),
+            floatArrayOf(0.0f, 0.0f, 1.9f, 4.8f),
+            floatArrayOf(2.2f, 1.4f, 1.6f, 3.9f),
+            floatArrayOf(-2.1f, 1.7f, 1.7f, 4.2f),
+            floatArrayOf(1.6f, -2.1f, 1.5f, 3.6f),
+            floatArrayOf(-1.8f, -1.7f, 1.8f, 4.4f),
         )
-        val parts = ArrayList<MeshData>(trees.size * 2)
+        val parts = ArrayList<MeshData>(trees.size)
         for (t in trees) {
-            parts.add(buildUnitIcosahedron(t[2], 1.1f, 0.76f, 1.05f, t[0], t[3] * 0.48f, t[1], 0.10f))
-            parts.add(buildUnitIcosahedron(t[2] * 0.72f, 0.95f, 0.85f, 0.95f, t[0] + 0.25f, t[3] * 0.80f, t[1] - 0.15f, 0.10f))
+            parts.add(buildIrregularConicalCrown(t[2], t[3], t[0], 0.4f, t[1]))
         }
         return mergeMeshes(parts)
     }
@@ -194,22 +236,26 @@ object VegetationBuilder {
             val slope = hypot(gx, gz)
             if (slope > 0.78f) continue
 
-            val sX = 0.75f + rs * 1.25f
-            val sY = 0.55f + rt * 0.85f
-            val sZ = 0.75f + rz * 1.20f
+            // Keep scrub out of dense forest shell interiors; focus on open bluffs & forest fringes
+            val fMask = CanopyShellBuilder.evalForestMask(x, z, steepness, includeRoad, y, slope)
+            if (fMask > 0.48f) continue
+
+            // Low-profile ground-hugging coastal scrub (scaleY = 0.35..0.55 relative to XZ)
+            val sXZ = 0.95f + rs * 1.45f
+            val sY = sXZ * (0.35f + rt * 0.20f)
+            val sZ = sXZ * (0.85f + rz * 0.30f)
             Matrix.setIdentityM(tempMat, 0)
-            Matrix.translateM(tempMat, 0, x, y - 0.35f, z)
-            // Subtle slope-aligned tilt + random Y rotation
-            Matrix.rotateM(tempMat, 0, (-gx * 16f).coerceIn(-14f, 14f), 0f, 0f, 1f)
-            Matrix.rotateM(tempMat, 0, (gz * 16f).coerceIn(-14f, 14f), 1f, 0f, 0f)
+            Matrix.translateM(tempMat, 0, x, y - 0.55f, z)
+            Matrix.rotateM(tempMat, 0, (-gx * 18f).coerceIn(-16f, 16f), 0f, 0f, 1f)
+            Matrix.rotateM(tempMat, 0, (gz * 18f).coerceIn(-16f, 16f), 1f, 0f, 0f)
             Matrix.rotateM(tempMat, 0, rs * 360f, 0f, 1f, 0f)
-            Matrix.scaleM(tempMat, 0, sX, sY, sZ)
+            Matrix.scaleM(tempMat, 0, sXZ, sY, sZ)
             for (k in 0 until 16) scrubMats.add(tempMat[k])
 
-            // Blend between dusty sage/olive chaparral and dry golden scrub by slope/elevation
-            val dryBlend = (slope * 0.8f + rt * 0.4f).coerceIn(0f, 1f)
-            scrubCols.add(0.14f + dryBlend * 0.18f + rs * 0.06f)
-            scrubCols.add(0.22f + dryBlend * 0.08f + rz * 0.06f)
+            // Vary across dusty olive, muted sage, and warm bronze-green scrub
+            val dryBlend = (slope * 0.7f + rt * 0.5f).coerceIn(0f, 1f)
+            scrubCols.add(0.16f + dryBlend * 0.16f + rs * 0.05f)
+            scrubCols.add(0.18f + dryBlend * 0.10f + rz * 0.04f)
             scrubCols.add(0.10f + (1f - dryBlend) * 0.04f + rx * 0.03f)
             scrubCount++
         }
@@ -241,12 +287,17 @@ object VegetationBuilder {
             val slope = hypot(gx, gz)
             if (slope > 0.85f) continue
 
-            // Non-uniform canopy width vs height
-            val sW = 0.78f + rs * 1.10f
-            val sH = 0.75f + rt * 1.35f
-            val sD = 0.78f + rz * 1.05f
+            // Place edge trees primarily along outer transition fringes of forest shells & sparse open slopes
+            val fMask = CanopyShellBuilder.evalForestMask(x, z, steepness, includeRoad, y, slope)
+            if (fMask > 0.52f) continue
+            if (fMask < 0.24f && rs > 0.35f) continue
+
+            // Low-profile coastal chaparral/cypress groves hugging slopes (avoid tall spheres)
+            val sW = 0.85f + rs * 1.15f
+            val sH = sW * (0.45f + rt * 0.35f)
+            val sD = sW * (0.85f + rz * 0.30f)
             Matrix.setIdentityM(tempMat, 0)
-            Matrix.translateM(tempMat, 0, x, y - 0.8f, z)
+            Matrix.translateM(tempMat, 0, x, y - 1.1f, z)
             Matrix.rotateM(tempMat, 0, (-gx * 10f).coerceIn(-9f, 9f), 0f, 0f, 1f)
             Matrix.rotateM(tempMat, 0, (gz * 10f).coerceIn(-9f, 9f), 1f, 0f, 0f)
             Matrix.rotateM(tempMat, 0, rs * 360f, 0f, 1f, 0f)
@@ -254,9 +305,9 @@ object VegetationBuilder {
             for (k in 0 until 16) groveMats.add(tempMat[k])
 
             val elevT = ((y - 10f) / 60f).coerceIn(0f, 1f)
-            groveCols.add(0.08f + (1f - elevT) * 0.08f + rs * 0.04f)
-            groveCols.add(0.16f + rt * 0.07f + (1f - elevT) * 0.04f)
-            groveCols.add(0.08f + elevT * 0.04f + rx * 0.03f)
+            groveCols.add(0.10f + (1f - elevT) * 0.08f + rs * 0.04f)
+            groveCols.add(0.14f + rt * 0.05f + (1f - elevT) * 0.04f)
+            groveCols.add(0.08f + elevT * 0.03f + rx * 0.03f)
             groveCount++
         }
 

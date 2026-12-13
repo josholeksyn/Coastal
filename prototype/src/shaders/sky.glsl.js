@@ -1,4 +1,4 @@
-// Raw GLSL 300 es compatible sky dome shader with clouds, stars, and moon
+// Raw GLSL 300 es compatible sky dome shader with multi-layer clouds, stars, and moon
 
 export const skyVertexShader = /* glsl */ `
 precision highp float;
@@ -17,7 +17,7 @@ void main() {
 `;
 
 export const skyFragmentShader = /* glsl */ `
-precision mediump float;
+precision highp float;
 
 in vec3 vDir;
 
@@ -25,6 +25,8 @@ uniform float uTime;
 uniform vec3 uSunDir;
 uniform vec3 uMoonDir;
 uniform float uNightAmount;
+uniform float uCloudCover;
+uniform float uStormAmount;
 uniform vec3 uSunColor;
 uniform vec3 uSkyTop;
 uniform vec3 uSkyHorizon;
@@ -55,11 +57,13 @@ float noise2(vec2 p) {
 float cloudFbm(vec2 p) {
   const mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
   float s = 0.0;
-  s += noise2(p) * 0.52;
-  p = rot * p * 2.1 + 7.3;
-  s += noise2(p) * 0.28;
-  p = rot * p * 2.1 + 19.1;
-  s += noise2(p) * 0.20;
+  s += noise2(p) * 0.50;
+  p = rot * p * 2.08 + 7.3;
+  s += noise2(p) * 0.26;
+  p = rot * p * 2.11 + 19.1;
+  s += noise2(p) * 0.15;
+  p = rot * p * 2.05 + 37.7;
+  s += noise2(p) * 0.09;
   return s;
 }
 
@@ -68,7 +72,7 @@ void main() {
   float up = clamp(dir.y, 0.0, 1.0);
 
   vec3 sky = mix(uSkyHorizon, uSkyTop, pow(up, 0.55));
-  float clearFactor = 1.0 - clamp(uFogDensity * 140.0, 0.0, 0.80);
+  float clearFactor = (1.0 - clamp(uFogDensity * 120.0, 0.0, 0.78)) * (1.0 - smoothstep(0.55, 0.92, uCloudCover));
 
   if (uNightAmount > 0.02 && dir.y > 0.04) {
     vec3 starCell = floor(dir * 240.0);
@@ -90,17 +94,43 @@ void main() {
     sky += vec3(0.74, 0.84, 1.0) * (moonHalo + moonDisc) * uNightAmount * clearFactor;
   }
 
-  if (dir.y > 0.02) {
-    vec2 cloudUV = dir.xz / (dir.y + 0.14) * 1.15 + vec2(uTime * 0.008, uTime * 0.004);
-    float c = cloudFbm(cloudUV);
-    float cloudMask = smoothstep(0.52, 0.78, c) * smoothstep(0.02, 0.18, dir.y) * (1.0 - smoothstep(0.65, 0.95, dir.y));
-    vec3 dayCloud = mix(vec3(0.92, 0.95, 0.98), uSunColor * 1.05, pow(sunCos, 2.5) * 0.65);
-    vec3 nightCloud = uSkyHorizon * 1.15;
+  if (dir.y > 0.015) {
+    vec2 cloudUV = dir.xz / (dir.y + 0.18) * 0.58 + vec2(uTime * 0.010, uTime * 0.005);
+    float cMain = cloudFbm(cloudUV);
+    float cCirrus = cloudFbm(cloudUV * vec2(1.9, 0.65) + vec2(uTime * 0.008, 12.4));
+
+    float thresh = mix(0.58, 0.28, clamp(uCloudCover, 0.0, 1.0));
+    float softness = mix(0.11, 0.16, uCloudCover);
+    float mainAlpha = smoothstep(thresh, thresh + softness, cMain);
+    float cirrusAlpha = smoothstep(0.50, 0.66, cCirrus) * 0.55 * (1.0 - uStormAmount * 0.7);
+    float cloudAlpha = clamp(mainAlpha + cirrusAlpha * (1.0 - mainAlpha), 0.0, 0.96);
+    cloudAlpha *= smoothstep(0.015, 0.10, dir.y);
+
+    vec2 sunStep = normalize(uSunDir.xz + vec2(0.001)) * 0.14;
+    float cSun = cloudFbm(cloudUV + sunStep);
+    float cloudLit = clamp(0.55 + (cMain - cSun) * 3.8 + pow(sunCos, 3.0) * 0.45, 0.12, 1.0);
+
+    vec3 dayBright = mix(vec3(0.95, 0.96, 0.98), uSunColor * 1.08, pow(sunCos, 2.2) * 0.65);
+    vec3 dayShadow = mix(vec3(0.52, 0.57, 0.66), uSkyHorizon * 0.72, 0.45);
+    vec3 stormBase = vec3(0.14, 0.17, 0.23);
+    vec3 stormTop = vec3(0.32, 0.36, 0.43);
+
+    dayBright = mix(dayBright, stormTop, uStormAmount * 0.85);
+    dayShadow = mix(dayShadow, stormBase, uStormAmount * 0.90);
+
+    if (uStormAmount > 0.15) {
+      float flash = pow(max(0.0, sin(uTime * 1.7) * sin(uTime * 4.3) * sin(uTime * 7.1)), 14.0);
+      dayBright += vec3(0.75, 0.85, 1.0) * flash * uStormAmount * 1.8;
+    }
+
+    vec3 dayCloud = mix(dayShadow, dayBright, cloudLit);
+    vec3 nightCloud = mix(uSkyHorizon * 0.75, uSkyHorizon * 1.25, cloudLit * (1.0 - uStormAmount * 0.5));
     vec3 cloudColor = mix(dayCloud, nightCloud, uNightAmount);
-    sky = mix(sky, cloudColor, cloudMask * mix(0.55, 0.32, uNightAmount));
+
+    sky = mix(sky, cloudColor, cloudAlpha);
   }
 
-  float horizonFog = smoothstep(0.18, -0.02, dir.y);
+  float horizonFog = smoothstep(0.14, -0.02, dir.y);
   sky = mix(sky, uFogColor, horizonFog);
 
   fragColor = vec4(sky, 1.0);

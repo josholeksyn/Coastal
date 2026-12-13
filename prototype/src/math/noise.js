@@ -52,7 +52,7 @@ export function valueNoise2D(x, z, seed = 1337) {
  * @param {number} seed
  * @returns {number}
  */
-export function fbm2D(x, z, octaves = 4, seed = 1337) {
+export function fbm2D(x, z, octaves = 4, seed = 1337, persistence = 0.5) {
   let sum = 0;
   let amp = 0.5;
   let freq = 1.0;
@@ -61,20 +61,12 @@ export function fbm2D(x, z, octaves = 4, seed = 1337) {
   for (let i = 0; i < octaves; i++) {
     sum += amp * valueNoise2D(x * freq, z * freq, seed + i * 101);
     norm += amp;
-    amp *= 0.5;
+    amp *= persistence;
     freq *= 2.03;
   }
   return sum / norm;
 }
 
-/**
- * Ridged multifractal 2D noise in [0, 1] for craggy mountain ridges.
- * @param {number} x
- * @param {number} z
- * @param {number} octaves
- * @param {number} seed
- * @returns {number}
- */
 export function ridgedFbm2D(x, z, octaves = 4, seed = 4242) {
   let sum = 0;
   let amp = 0.5;
@@ -83,7 +75,8 @@ export function ridgedFbm2D(x, z, octaves = 4, seed = 4242) {
 
   for (let i = 0; i < octaves; i++) {
     const n = valueNoise2D(x * freq, z * freq, seed + i * 131);
-    const ridge = 1.0 - Math.abs(n * 2.0 - 1.0);
+    const d = n * 2.0 - 1.0;
+    const ridge = 1.0 - Math.sqrt(d * d + 0.025);
     sum += amp * ridge * ridge;
     norm += amp;
     amp *= 0.5;

@@ -55,6 +55,7 @@ class MainActivity : AppCompatActivity() {
         val timeModeSpinner = findViewById<Spinner>(R.id.timeModeSpinner)
         val timeLabel = findViewById<TextView>(R.id.timeLabel)
         val timeSeek = findViewById<SeekBar>(R.id.timeSeek)
+        val weatherSpinner = findViewById<Spinner>(R.id.weatherSpinner)
         val hillsSpinner = findViewById<Spinner>(R.id.hillsSpinner)
         val fpsSpinner = findViewById<Spinner>(R.id.fpsSpinner)
         val speedLabel = findViewById<TextView>(R.id.speedLabel)
@@ -145,6 +146,20 @@ class MainActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
+
+        weatherSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            CoastalSettings.WEATHER_LABELS,
+        )
+        weatherSpinner.setSelection(prefs.getInt(CoastalSettings.KEY_WEATHER_MODE, CoastalSettings.WEATHER_AUTO).coerceIn(0, 4))
+        weatherSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                renderer.weatherMode = pos
+                prefs.edit().putInt(CoastalSettings.KEY_WEATHER_MODE, pos).apply()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
 
         hillsSpinner.adapter = ArrayAdapter(
             this,

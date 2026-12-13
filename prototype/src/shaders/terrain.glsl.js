@@ -40,6 +40,7 @@ uniform vec3 uSunColor;
 uniform vec3 uAmbientColor;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
+uniform float uIncludeRoad;
 
 out vec4 fragColor;
 
@@ -88,41 +89,51 @@ void main() {
   float bushMask = smoothstep(0.50, 0.59, bushSignal);
   float bushEdgeShadow = smoothstep(0.45, 0.52, bushSignal) * (1.0 - bushMask);
 
-  // Aperiodic FBM rock variation (no repeating horizontal zebra bands)
-  float strata = fbm4(vec2(vWorldPos.y * 0.18 + macroPatch * 2.4, vWorldPos.z * 0.035 + vWorldPos.x * 0.025));
-  float rockCrack = abs(noise2(vWorldPos.xz * 0.55) - 0.5) * 2.0;
+  // Aperiodic FBM rock variation + vertical fracture lines
+  float strata = fbm4(vec2(vWorldPos.y * 0.22 + macroPatch * 2.4, vWorldPos.z * 0.035 + vWorldPos.x * 0.025));
+  float vertFracture = noise2(vec2((vWorldPos.x + vWorldPos.z) * 0.65, vWorldPos.y * 0.07));
+  float rockCrack = abs(noise2(vWorldPos.xz * 0.75) - 0.5) * 2.0;
 
-  // Bump normal perturbation (stronger on rock/scrub, faded at distance)
   float bumpEps = 0.28;
-  float bC = clumpField * 0.65 + fineGrain * 0.35 + strata * 0.25;
-  float bX = fbm4((vWorldPos.xz + vec2(bumpEps, 0.0)) * 0.15) * 0.65 + noise2((vWorldPos.xz + vec2(bumpEps, 0.0)) * 2.4) * 0.35 + strata * 0.25;
-  float bZ = fbm4((vWorldPos.xz + vec2(0.0, bumpEps)) * 0.15) * 0.65 + noise2((vWorldPos.xz + vec2(0.0, bumpEps)) * 2.4) * 0.35 + strata * 0.25;
+  float bC = clumpField * 0.60 + fineGrain * 0.40 + vertFracture * 0.25;
+  float bX = noise2((vWorldPos.xz + vec2(bumpEps, 0.0)) * 0.18) * 0.60 + noise2((vWorldPos.xz + vec2(bumpEps, 0.0)) * 1.9) * 0.40 + noise2(vec2((vWorldPos.x + bumpEps + vWorldPos.z) * 0.65, vWorldPos.y * 0.07)) * 0.25;
+  float bZ = noise2((vWorldPos.xz + vec2(0.0, bumpEps)) * 0.18) * 0.60 + noise2((vWorldPos.xz + vec2(0.0, bumpEps)) * 1.9) * 0.40 + noise2(vec2((vWorldPos.x + vWorldPos.z + bumpEps) * 0.65, vWorldPos.y * 0.07)) * 0.25;
 
   float slope = 1.0 - clamp(baseN.y, 0.0, 1.0);
-  float bumpStrength = mix(0.95, 1.65, smoothstep(0.15, 0.45, slope)) * detailFade;
+  float bumpStrength = mix(1.15, 2.65, smoothstep(0.18, 0.45, slope)) * detailFade;
   vec3 N = normalize(baseN + vec3(bC - bX, 0.0, bC - bZ) * bumpStrength);
 
-  // Natural desaturated coastal palette (sandstone/limestone, dry grass, olive chaparral)
-  vec3 sandSoil = mix(vec3(0.60, 0.51, 0.37), vec3(0.48, 0.40, 0.28), fineGrain);
-  vec3 dryGrass = mix(vec3(0.45, 0.41, 0.24), vec3(0.35, 0.34, 0.19), fineGrain);
-  vec3 scrubLight = mix(vec3(0.18, 0.26, 0.13), vec3(0.26, 0.32, 0.16), fineGrain);
-  vec3 scrubDark = vec3(0.09, 0.14, 0.08);
-  vec3 rockBase = mix(vec3(0.36, 0.30, 0.23), vec3(0.54, 0.43, 0.31), strata);
-  rockBase *= mix(0.76, 1.08, smoothstep(0.05, 0.35, rockCrack));
+  // Mottled coastal chaparral palette
+  vec3 oliveDeep = mix(vec3(0.11, 0.16, 0.09), vec3(0.16, 0.21, 0.11), fineGrain);
+  vec3 sageDusty = mix(vec3(0.24, 0.28, 0.17), vec3(0.29, 0.31, 0.20), fineGrain);
+  vec3 brownScrub = mix(vec3(0.26, 0.24, 0.15), vec3(0.20, 0.19, 0.12), fineGrain);
+  vec3 dryGrass = mix(vec3(0.46, 0.40, 0.23), vec3(0.36, 0.32, 0.18), fineGrain);
 
-  // Combine dry coastal soil/grass with clumpy 3D-looking scrub bushes
-  vec3 ground = mix(sandSoil, dryGrass, smoothstep(0.35, 0.62, macroPatch));
-  vec3 bushColor = mix(scrubDark, scrubLight, clamp(clumpField * 1.15, 0.0, 1.0));
-  vec3 veg = mix(ground, bushColor, bushMask);
-  // Subtle contact shadow under bush edges
-  veg *= 1.0 - bushEdgeShadow * 0.28 * detailFade;
+  vec3 rockDark = vec3(0.20, 0.18, 0.16);
+  vec3 rockMid = vec3(0.34, 0.30, 0.26);
+  vec3 rockBase = mix(rockDark, rockMid, strata);
+  rockBase *= mix(0.68, 1.12, smoothstep(0.10, 0.55, rockCrack * 0.6 + vertFracture * 0.4));
 
-  // Steep slopes expose stratified rock & eroded scree
-  float rockMask = smoothstep(0.20, 0.42, slope + (clumpField - 0.5) * 0.12);
+  float gullyMask = smoothstep(0.94, 0.62, vAO);
+  vec3 chaparral = mix(oliveDeep, sageDusty, smoothstep(0.32, 0.68, clumpField));
+  chaparral = mix(chaparral, brownScrub, smoothstep(0.50, 0.78, macroPatch));
+  vec3 veg = mix(dryGrass, chaparral, clamp(0.45 + bushMask * 0.45 + gullyMask * 0.45, 0.0, 1.0));
+  veg *= 1.0 - bushEdgeShadow * 0.26 * detailFade;
+
+  float highMassif = smoothstep(78.0, 145.0, vWorldPos.y) * 0.45;
+  float rockMask = smoothstep(0.26, 0.44, slope + highMassif + (clumpField - 0.5) * 0.12);
   vec3 albedo = mix(veg, rockBase, rockMask);
 
-  // Sandy beach / wet dark rock near sea level
-  vec3 wetRock = vec3(0.22, 0.20, 0.17);
+  if (uIncludeRoad > 0.5) {
+    float roadX = sin(vWorldPos.z * 0.0045) * 85.0 + sin(vWorldPos.z * 0.0115 + 1.2) * 32.0 + cos(vWorldPos.z * 0.023 + 0.4) * 10.0;
+    float dxRoad = vWorldPos.x - roadX;
+    float cutBank = smoothstep(-21.0, -13.0, dxRoad) * (1.0 - smoothstep(-8.5, -5.0, dxRoad));
+    vec3 cutScree = mix(vec3(0.48, 0.40, 0.28), vec3(0.36, 0.31, 0.23), fineGrain);
+    albedo = mix(albedo, cutScree, cutBank * 0.78);
+  }
+
+  vec3 sandSoil = mix(vec3(0.58, 0.48, 0.34), vec3(0.46, 0.37, 0.26), fineGrain);
+  vec3 wetRock = vec3(0.19, 0.18, 0.16);
   vec3 beach = mix(wetRock, sandSoil * 1.12, smoothstep(0.0, 2.2, vWorldPos.y));
   albedo = mix(beach, albedo, smoothstep(1.8, 5.5, vWorldPos.y));
 

@@ -21,6 +21,8 @@ data class AtmospherePreset(
     val waterShallow: FloatArray,
     val waterDeep: FloatArray,
     val nightAmount: Float,
+    val cloudCover: Float,
+    val stormAmount: Float,
 )
 
 object AtmosphereModel {
@@ -143,7 +145,12 @@ object AtmosphereModel {
         return t * t * (3f - 2f * t)
     }
 
-    fun evaluate(hourInput: Float, isFoggy: Boolean = false): AtmospherePreset {
+    fun evaluate(
+        hourInput: Float,
+        isFoggy: Boolean = false,
+        cloudCover: Float = 0.45f,
+        stormAmount: Float = 0f,
+    ): AtmospherePreset {
         val hour = ((hourInput % 24f) + 24f) % 24f
 
         var k0 = KEYFRAMES[0]
@@ -175,7 +182,24 @@ object AtmosphereModel {
         var fogColor = lerp3(k0.fogColor, k1.fogColor, t)
         var waterShallow = lerp3(k0.waterShallow, k1.waterShallow, t)
         var waterDeep = lerp3(k0.waterDeep, k1.waterDeep, t)
-        var fogDensity = 0.00060f
+        var fogDensity = 0.00072f
+
+        // Overcast / Stormy lighting & palette modulation
+        val overcastT = smoothstep(0.50f, 0.95f, cloudCover)
+        if (overcastT > 0.01f || stormAmount > 0.01f) {
+            val slateDay = lerp3(floatArrayOf(0.55f, 0.60f, 0.66f), floatArrayOf(0.24f, 0.28f, 0.34f), stormAmount)
+            val slateNight = floatArrayOf(0.04f, 0.055f, 0.09f)
+            val overcastTint = lerp3(slateDay, slateNight, nightAmount)
+            val skyBlend = max(overcastT * 0.65f, stormAmount * 0.85f)
+            skyTop = lerp3(skyTop, overcastTint, skyBlend)
+            skyHorizon = lerp3(skyHorizon, overcastTint * 1.08f, skyBlend * 0.85f)
+            fogColor = lerp3(fogColor, overcastTint * 1.05f, skyBlend * 0.80f)
+            sunColor = sunColor * (1f - skyBlend * 0.62f)
+            ambientColor = lerp3(ambientColor, overcastTint * 0.72f, skyBlend * 0.55f)
+            waterShallow = lerp3(waterShallow, overcastTint * 0.55f, skyBlend * 0.55f)
+            waterDeep = lerp3(waterDeep, overcastTint * 0.30f, skyBlend * 0.45f)
+            fogDensity += overcastT * 0.00035f + stormAmount * 0.00055f
+        }
 
         if (isFoggy) {
             val mist = lerp3(floatArrayOf(0.74f, 0.79f, 0.83f), floatArrayOf(0.09f, 0.12f, 0.18f), nightAmount)
@@ -202,6 +226,8 @@ object AtmosphereModel {
             waterShallow = waterShallow,
             waterDeep = waterDeep,
             nightAmount = nightAmount,
+            cloudCover = cloudCover,
+            stormAmount = stormAmount,
         )
     }
 

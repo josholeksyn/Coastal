@@ -110,6 +110,14 @@ void main() {
   vec3 waterBody = mix(uWaterDeep, uWaterShallow, shallowT);
   waterBody += uWaterShallow * max(0.0, hC) * 0.12 * detailFade;
 
+  const mat2 fRot = mat2(0.80, -0.60, 0.60, 0.80);
+  float nA = noise2(p * 0.26 + vec2(uTime * 0.24, uTime * 0.09));
+  float nB = noise2((fRot * p) * 0.68 - vec2(uTime * 0.18, uTime * 0.22));
+  float kelpMacro = smoothstep(0.66, 0.88, sin(vWorldPos.z * 0.0042 + 1.3) * 0.5 + 0.5);
+  float kelpZone = smoothstep(14.0, 26.0, shoreDist) * (1.0 - smoothstep(46.0, 68.0, shoreDist));
+  float kelpPatch = smoothstep(0.74, 0.88, nA * 0.65 + nB * 0.35) * kelpZone * kelpMacro * (1.0 - beachFactor * 0.8);
+  waterBody = mix(waterBody, vec3(0.06, 0.12, 0.06), kelpPatch * 0.50);
+
   float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.5);
   fresnel = clamp(0.03 + 0.40 * fresnel, 0.03, 0.43);
   vec3 color = mix(waterBody, uSkyHorizon * 0.92, fresnel);

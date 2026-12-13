@@ -4,6 +4,7 @@ import * as THREE from 'https://esm.sh/three@0.170.0';
 import { hash2D } from '../math/noise.js';
 import { evalBeachFactor, evalCoastSpline } from '../math/road_spline.js';
 import { sampleTerrainHeight } from '../math/coastal_terrain.js';
+import { evalForestMask } from './canopy_shell.js';
 
 function mergeGeometries(geoms) {
   let totalVerts = 0;
@@ -48,29 +49,56 @@ function mergeGeometries(geoms) {
   return merged;
 }
 
+function buildIrregularConicalCrown(radius, height, tx, ty, tz, sides = 7) {
+  const pos = [];
+  const norm = [];
+  const idx = [];
+
+  function addRing(r, y, wobble) {
+    const start = pos.length / 3;
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      const rr = r * (1 + wobble * Math.sin(a * 3 + tx + tz));
+      const x = Math.cos(a) * rr + tx;
+      const z = Math.sin(a) * rr + tz;
+      pos.push(x, y + ty, z);
+      const nx = Math.cos(a);
+      const nz = Math.sin(a);
+      const nl = Math.hypot(nx, 0.45, nz);
+      norm.push(nx / nl, 0.45 / nl, nz / nl);
+    }
+    return start;
+  }
+
+  const base = addRing(radius, 0, 0.18);
+  const mid = addRing(radius * 0.62, height * 0.52, 0.22);
+  const tipIdx = pos.length / 3;
+  pos.push(tx + 0.12, height + ty, tz - 0.1);
+  norm.push(0, 1, 0);
+
+  for (let i = 0; i < sides; i++) {
+    const next = (i + 1) % sides;
+    idx.push(base + i, base + next, mid + i);
+    idx.push(mid + i, base + next, mid + next);
+    idx.push(mid + i, mid + next, tipIdx);
+  }
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  geom.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(norm), 3));
+  geom.setIndex(idx);
+  return geom;
+}
+
 function createTreeGroveGeometry() {
   const trees = [
-    { x: 0.0, z: 0.0, r: 2.1, h: 4.4 },
-    { x: 2.4, z: 1.5, r: 1.8, h: 3.5 },
-    { x: -2.2, z: 1.8, r: 1.9, h: 3.9 },
-    { x: 1.8, z: -2.3, r: 1.7, h: 3.2 },
-    { x: -2.0, z: -1.9, r: 2.0, h: 4.1 },
-    { x: 0.2, z: 3.0, r: 1.5, h: 2.8 },
+    { x: 0.0, z: 0.0, r: 1.9, h: 4.8 },
+    { x: 2.2, z: 1.4, r: 1.6, h: 3.9 },
+    { x: -2.1, z: 1.7, r: 1.7, h: 4.2 },
+    { x: 1.6, z: -2.1, r: 1.5, h: 3.6 },
+    { x: -1.8, z: -1.7, r: 1.8, h: 4.4 },
   ];
-
-  const geoms = [];
-  for (const t of trees) {
-    const lower = new THREE.IcosahedronGeometry(t.r, 1);
-    lower.scale(1.1, 0.76, 1.05);
-    lower.translate(t.x, t.h * 0.48, t.z);
-    geoms.push(lower);
-
-    const upper = new THREE.IcosahedronGeometry(t.r * 0.72, 1);
-    upper.scale(0.95, 0.85, 0.95);
-    upper.translate(t.x + 0.25, t.h * 0.80, t.z - 0.15);
-    geoms.push(upper);
-  }
-  return mergeGeometries(geoms);
+  return mergeGeometries(trees.map((t) => buildIrregularConicalCrown(t.r, t.h, t.x, 0.4, t.z)));
 }
 
 function createScrubClusterGeometry() {
@@ -155,21 +183,25 @@ export class VegetationManager {
       const slope = Math.hypot(gx, gz);
       if (slope > 0.78) continue;
 
-      const dryBlend = Math.max(0, Math.min(1, slope * 0.8 + rt * 0.4));
+      const fMask = evalForestMask(x, z, steepness, includeRoad, y, slope);
+      if (fMask > 0.48) continue;
+
+      const dryBlend = Math.max(0, Math.min(1, slope * 0.7 + rt * 0.5));
+      const sXZ = 0.95 + rs * 1.45;
       scrubTransforms.push({
         x,
-        y: y - 0.35,
+        y: y - 0.55,
         z,
-        sx: 0.75 + rs * 1.25,
-        sy: 0.55 + rt * 0.85,
-        sz: 0.75 + rz * 1.20,
-        rotX: Math.max(-0.24, Math.min(0.24, gz * 0.28)),
+        sx: sXZ,
+        sy: sXZ * (0.35 + rt * 0.20),
+        sz: sXZ * (0.85 + rz * 0.30),
+        rotX: Math.max(-0.28, Math.min(0.28, gz * 0.31)),
         rotY: rs * Math.PI * 2,
-        rotZ: Math.max(-0.24, Math.min(0.24, -gx * 0.28)),
+        rotZ: Math.max(-0.28, Math.min(0.28, -gx * 0.31)),
       });
       scrubColors.push([
-        0.14 + dryBlend * 0.18 + rs * 0.06,
-        0.22 + dryBlend * 0.08 + rz * 0.06,
+        0.16 + dryBlend * 0.16 + rs * 0.05,
+        0.18 + dryBlend * 0.10 + rz * 0.04,
         0.10 + (1 - dryBlend) * 0.04 + rx * 0.03,
       ]);
     }
@@ -197,22 +229,27 @@ export class VegetationManager {
       const slope = Math.hypot(gx, gz);
       if (slope > 0.85) continue;
 
+      const fMask = evalForestMask(x, z, steepness, includeRoad, y, slope);
+      if (fMask > 0.52) continue;
+      if (fMask < 0.24 && rs > 0.35) continue;
+
       const elevT = Math.max(0, Math.min(1, (y - 10) / 60));
+      const sW = 0.85 + rs * 1.15;
       groveTransforms.push({
         x,
-        y: y - 0.8,
+        y: y - 1.1,
         z,
-        sx: 0.78 + rs * 1.10,
-        sy: 0.75 + rt * 1.35,
-        sz: 0.78 + rz * 1.05,
+        sx: sW,
+        sy: sW * (0.45 + rt * 0.35),
+        sz: sW * (0.85 + rz * 0.30),
         rotX: Math.max(-0.15, Math.min(0.15, gz * 0.17)),
         rotY: rs * Math.PI * 2,
         rotZ: Math.max(-0.15, Math.min(0.15, -gx * 0.17)),
       });
       groveColors.push([
-        0.08 + (1 - elevT) * 0.08 + rs * 0.04,
-        0.16 + rt * 0.07 + (1 - elevT) * 0.04,
-        0.08 + elevT * 0.04 + rx * 0.03,
+        0.10 + (1 - elevT) * 0.08 + rs * 0.04,
+        0.14 + rt * 0.05 + (1 - elevT) * 0.04,
+        0.08 + elevT * 0.03 + rx * 0.03,
       ]);
     }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.opengl.GLSurfaceView
 import android.service.wallpaper.WallpaperService
+import android.view.Choreographer
 import android.view.SurfaceHolder
 import com.joko.coastalhighway.gl.CoastalRenderer
 
@@ -15,13 +16,31 @@ class CoastalWallpaperService : WallpaperService() {
         private var glView: WallpaperGLSurfaceView? = null
         private var renderer: CoastalRenderer? = null
         private var prefListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+        private var isVisibleEngine = false
+        private var lastRenderNanos = 0L
+
+        private val frameCallback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (!isVisibleEngine) return
+                val r = renderer ?: return
+                val cap = r.targetFps
+                val intervalNanos = if (cap > 0) 1_000_000_000L / cap else 0L
+                if (intervalNanos == 0L || frameTimeNanos - lastRenderNanos >= intervalNanos - 2_000_000L) {
+                    lastRenderNanos = frameTimeNanos
+                    glView?.requestRender()
+                }
+                Choreographer.getInstance().postFrameCallback(this)
+            }
+        }
 
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
             setOffsetNotificationsEnabled(true)
 
             val defaultFpsIdx = if (isPreview) 1 else 0 // 60 FPS in preview, 30 FPS on home screen
-            val r = CoastalRenderer { _, _, _, _, _ -> }
+            val r = CoastalRenderer { _, _, _, _, _ -> }.apply {
+                externalPacing = true
+            }
             CoastalSettings.applyTo(this@CoastalWallpaperService, r, defaultFpsIndex = defaultFpsIdx)
             renderer = r
 
@@ -29,7 +48,7 @@ class CoastalWallpaperService : WallpaperService() {
                 setEGLContextClientVersion(3)
                 preserveEGLContextOnPause = true
                 setRenderer(r)
-                renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+                renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
             }
             glView = view
 
@@ -42,11 +61,16 @@ class CoastalWallpaperService : WallpaperService() {
 
         override fun onVisibilityChanged(visible: Boolean) {
             super.onVisibilityChanged(visible)
+            isVisibleEngine = visible
             val view = glView ?: return
             if (visible) {
                 renderer?.resetFrameTimer()
+                lastRenderNanos = 0L
                 view.onResume()
+                Choreographer.getInstance().removeFrameCallback(frameCallback)
+                Choreographer.getInstance().postFrameCallback(frameCallback)
             } else {
+                Choreographer.getInstance().removeFrameCallback(frameCallback)
                 view.onPause()
             }
         }
@@ -55,16 +79,17 @@ class CoastalWallpaperService : WallpaperService() {
             xOffset: Float,
             yOffset: Float,
             xOffsetStep: Float,
-            yOffsetStep: Float,
+            yPixelOffsetStep: Float,
             xPixelOffset: Int,
             yPixelOffset: Int,
         ) {
-            super.onOffsetsChanged(xOffset, yOffset, xOffsetStep, yOffsetStep, xPixelOffset, yPixelOffset)
-            // Map home-screen swipe [0..1] to [-1..1] lateral parallax
+            super.onOffsetsChanged(xOffset, yOffset, xOffsetStep, yPixelOffsetStep, xPixelOffset, yPixelOffset)
             renderer?.parallaxInput = ((xOffset - 0.5f) * 2f).coerceIn(-1f, 1f)
         }
 
         override fun onDestroy() {
+            isVisibleEngine = false
+            Choreographer.getInstance().removeFrameCallback(frameCallback)
             prefListener?.let {
                 CoastalSettings.prefs(this@CoastalWallpaperService).unregisterOnSharedPreferenceChangeListener(it)
             }

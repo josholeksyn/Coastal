@@ -29,7 +29,7 @@ const KEYFRAMES = [
   { hour: 24, sunColor: [0.28, 0.36, 0.56], ambientColor: [0.08, 0.11, 0.20], skyTop: [0.015, 0.025, 0.065], skyHorizon: [0.045, 0.075, 0.145], fogColor: [0.04, 0.065, 0.125], waterShallow: [0.02, 0.14, 0.20], waterDeep: [0.008, 0.04, 0.10] },
 ];
 
-export function evaluateAtmosphere(hourInput, isFoggy = false) {
+export function evaluateAtmosphere(hourInput, isFoggy = false, cloudCover = 0.45, stormAmount = 0.0) {
   const hour = ((hourInput % 24) + 24) % 24;
   let k0 = KEYFRAMES[0];
   let k1 = KEYFRAMES[1];
@@ -57,8 +57,24 @@ export function evaluateAtmosphere(hourInput, isFoggy = false) {
   let skyHorizon = lerp3(k0.skyHorizon, k1.skyHorizon, t);
   let fogColor = lerp3(k0.fogColor, k1.fogColor, t);
   let waterShallow = lerp3(k0.waterShallow, k1.waterShallow, t);
-  const waterDeep = lerp3(k0.waterDeep, k1.waterDeep, t);
-  let fogDensity = 0.00060;
+  let waterDeep = lerp3(k0.waterDeep, k1.waterDeep, t);
+  let fogDensity = 0.00072;
+
+  const overcastT = smoothstep(0.50, 0.95, cloudCover);
+  if (overcastT > 0.01 || stormAmount > 0.01) {
+    const slateDay = lerp3([0.55, 0.60, 0.66], [0.24, 0.28, 0.34], stormAmount);
+    const slateNight = [0.04, 0.055, 0.09];
+    const overcastTint = lerp3(slateDay, slateNight, nightAmount);
+    const skyBlend = Math.max(overcastT * 0.65, stormAmount * 0.85);
+    skyTop = lerp3(skyTop, overcastTint, skyBlend);
+    skyHorizon = lerp3(skyHorizon, overcastTint.map((v) => v * 1.08), skyBlend * 0.85);
+    fogColor = lerp3(fogColor, overcastTint.map((v) => v * 1.05), skyBlend * 0.80);
+    sunColor = sunColor.map((v) => v * (1 - skyBlend * 0.62));
+    ambientColor = lerp3(ambientColor, overcastTint.map((v) => v * 0.72), skyBlend * 0.55);
+    waterShallow = lerp3(waterShallow, overcastTint.map((v) => v * 0.55), skyBlend * 0.55);
+    waterDeep = lerp3(waterDeep, overcastTint.map((v) => v * 0.30), skyBlend * 0.45);
+    fogDensity += overcastT * 0.00035 + stormAmount * 0.00055;
+  }
 
   if (isFoggy) {
     const mist = lerp3([0.74, 0.79, 0.83], [0.09, 0.12, 0.18], nightAmount);
@@ -84,5 +100,7 @@ export function evaluateAtmosphere(hourInput, isFoggy = false) {
     waterShallow,
     waterDeep,
     nightAmount,
+    cloudCover,
+    stormAmount,
   };
 }

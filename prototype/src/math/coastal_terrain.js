@@ -29,30 +29,32 @@ export function sampleTerrainHeight(x, z, steepnessOverride = -1, includeRoad = 
   const steepness = steepnessOverride >= 0 ? steepnessOverride : autoSteepness;
 
   // Domain warp to break up grid-aligned smoothness and create natural ridges/gullies
-  const warpX = (fbm2D(x * 0.014, z * 0.014, 3, 901) - 0.5) * 28.0;
-  const warpZ = (fbm2D(x * 0.014 + 31.7, z * 0.014 - 17.3, 3, 902) - 0.5) * 28.0;
+  const warpX = (fbm2D(x * 0.008, z * 0.008, 3, 901) - 0.5) * 44.0;
+  const warpZ = (fbm2D(x * 0.008 + 31.7, z * 0.008 - 17.3, 3, 902) - 0.5) * 44.0;
   const wx = x + warpX;
   const wz = z + warpZ;
 
-  const ridge = ridgedFbm2D(wx * 0.008, wz * 0.008, 4, 4242);
-  const gully = ridgedFbm2D(wx * 0.024, wz * 0.024, 3, 7711);
-  const hills = fbm2D(wx * 0.013, wz * 0.013, 4, 2026);
-  const detail = fbm2D(x * 0.075, z * 0.075, 3, 1337) - 0.5;
+  const massifRaw = fbm2D(wx * 0.0055, wz * 0.0055, 5, 4242, 0.42);
+  const massif = Math.pow(smoothstep(0.18, 0.86, massifRaw), 1.25);
+  const gullyMask = smoothstep(0.25, 0.78, fbm2D(wx * 0.022, wz * 0.022, 3, 7711, 0.42));
+  const hills = fbm2D(wx * 0.012, wz * 0.012, 4, 2026, 0.42);
+  const detail = fbm2D(x * 0.065, z * 0.065, 3, 1337, 0.42) - 0.5;
 
-  const benchHeight = spline.y + (hills - 0.5) * lerp(6.5, 2.5, beachFactor) + detail * 1.8;
+  const benchHeight = spline.y + (hills - 0.5) * lerp(6.0, 2.2, beachFactor) + detail * 1.4;
 
   const inlandDist = Math.max(0, -dx - 14.0);
-  const slopeScale = lerp(0.06, 0.72, steepness);
-  const ridgeWeight = lerp(0.12, 0.95, steepness);
-  const rollingHills = hills * lerp(14.0, 32.0, steepness) * smoothstep(0, 85, inlandDist);
-  const erosionCut = (1.0 - gully) * lerp(-2.0, -10.0, steepness) * smoothstep(12, 70, inlandDist);
+  const talusProfile = Math.pow(Math.min(1.8, inlandDist / 380.0), 1.32) * 380.0;
+  const slopeScale = lerp(0.06, 0.62, steepness);
+  const massifWeight = lerp(0.18, 0.88, steepness);
+  const rollingHills = hills * lerp(12.0, 28.0, steepness) * smoothstep(0, 95, inlandDist);
+  const erosionCut = (1.0 - gullyMask) * lerp(-1.5, -7.5, steepness) * smoothstep(18, 90, inlandDist);
 
   const mountainHeight =
     benchHeight +
-    Math.pow(inlandDist, 1.05) * slopeScale * (0.45 + ridge * ridgeWeight) +
+    talusProfile * slopeScale * (0.40 + massif * massifWeight) +
     rollingHills +
     erosionCut +
-    detail * lerp(2.5, 7.5, steepness) * smoothstep(0, 45, inlandDist);
+    detail * lerp(1.5, 4.0, steepness) * smoothstep(0, 55, inlandDist);
 
   // Oceanward rocky/sandy bluffs & wide gentle sandy beach coves
   const oceanDist = Math.max(0, dx - 10.0);

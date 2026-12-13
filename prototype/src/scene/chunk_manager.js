@@ -3,6 +3,7 @@
 import * as THREE from 'https://esm.sh/three@0.170.0';
 import { buildTerrainChunkData } from '../math/coastal_terrain.js';
 import { buildRoadChunkData, buildGuardrailChunkData } from '../math/road_spline.js';
+import { buildCanopyChunkData } from './canopy_shell.js';
 
 export class ChunkManager {
   /**
@@ -15,6 +16,7 @@ export class ChunkManager {
     this.terrainMaterial = materials.terrainMaterial;
     this.roadMaterial = materials.roadMaterial;
     this.guardrailMaterial = materials.guardrailMaterial;
+    this.canopyMaterial = materials.canopyMaterial;
     this.vegetationManager = opts.vegetationManager ?? null;
 
     this.chunkLength = opts.chunkLength ?? 120;
@@ -117,6 +119,27 @@ export class ChunkManager {
           gMesh.frustumCulled = false;
           group.add(gMesh);
           disposableGeoms.push(gGeom);
+        }
+
+        // 3b. Forest canopy shell mesh
+        if (this.canopyMaterial) {
+          const cData = buildCanopyChunkData({
+            zStart,
+            chunkLength: this.chunkLength,
+            steepness: this.steepness,
+            includeRoad: this.includeRoad,
+          });
+          if (cData) {
+            const cGeom = new THREE.BufferGeometry();
+            cGeom.setAttribute('position', new THREE.BufferAttribute(cData.positions, 3));
+            cGeom.setAttribute('normal', new THREE.BufferAttribute(cData.normals, 3));
+            cGeom.setAttribute('aCrownHeight', new THREE.BufferAttribute(cData.crownHeights, 1));
+            cGeom.setIndex(new THREE.BufferAttribute(cData.indices, 1));
+            const cMesh = new THREE.Mesh(cGeom, this.canopyMaterial);
+            cMesh.frustumCulled = false;
+            group.add(cMesh);
+            disposableGeoms.push(cGeom);
+          }
         }
 
         // 4. Instanced coastal scrub & pines (shared geometries, not disposed per chunk)

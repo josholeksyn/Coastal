@@ -12,6 +12,7 @@ import {
   guardrailFragmentShader,
 } from '../shaders/road.glsl.js';
 import {
+  canopyVertexShader,
   foliageVertexShader,
   foliageFragmentShader,
   seaStackFragmentShader,
@@ -38,6 +39,9 @@ const sharedUniforms = {
   uSkySunDir: { value: new THREE.Vector3(...initAtm.sunDir) },
   uMoonDir: { value: new THREE.Vector3(...initAtm.moonDir) },
   uNightAmount: { value: initAtm.nightAmount },
+  uCloudCover: { value: initAtm.cloudCover },
+  uStormAmount: { value: initAtm.stormAmount },
+  uIncludeRoad: { value: 1.0 },
   uSunColor: { value: new THREE.Vector3(...initAtm.sunColor) },
   uAmbientColor: { value: new THREE.Vector3(...initAtm.ambientColor) },
   uSkyTop: { value: new THREE.Vector3(...initAtm.skyTop) },
@@ -100,6 +104,13 @@ const foliageMaterial = new THREE.RawShaderMaterial({
   uniforms: sharedUniforms,
 });
 
+const canopyMaterial = new THREE.RawShaderMaterial({
+  glslVersion: THREE.GLSL3,
+  vertexShader: canopyVertexShader,
+  fragmentShader: foliageFragmentShader,
+  uniforms: sharedUniforms,
+});
+
 const seaStackMaterial = new THREE.RawShaderMaterial({
   glslVersion: THREE.GLSL3,
   vertexShader: foliageVertexShader,
@@ -118,19 +129,21 @@ scene.add(oceanPlane);
 const vegetationManager = new VegetationManager(foliageMaterial, seaStackMaterial);
 const chunkManager = new ChunkManager(
   scene,
-  { terrainMaterial, roadMaterial, guardrailMaterial },
+  { terrainMaterial, roadMaterial, guardrailMaterial, canopyMaterial },
   { vegetationManager }
 );
 const droneCamera = new DroneCamera(camera);
 
 let isPaused = false;
 let clockMode = 'device'; // 'device' | 'cycle' | 'manual'
+let weatherMode = 'auto'; // 'auto' | 'clear' | 'partlyCloudy' | 'overcast' | 'stormy'
 let timeOfDayHours = 12.0;
 let isFoggy = false;
 
 const clockSelect = document.getElementById('clock-select');
 const timeLabel = document.getElementById('time-label');
 const timeSlider = document.getElementById('time-slider');
+const skySelect = document.getElementById('sky-select');
 const steepnessSelect = document.getElementById('steepness-select');
 const speedSlider = document.getElementById('speed-slider');
 const heightLabel = document.getElementById('height-label');
@@ -150,6 +163,10 @@ function formatHour(h) {
 
 clockSelect.addEventListener('change', (e) => {
   clockMode = e.target.value;
+});
+
+skySelect.addEventListener('change', (e) => {
+  weatherMode = e.target.value;
 });
 
 timeSlider.addEventListener('input', (e) => {
@@ -181,6 +198,7 @@ varyHeight.addEventListener('change', (e) => {
 });
 roadToggle.addEventListener('change', (e) => {
   chunkManager.setIncludeRoad(e.target.checked);
+  sharedUniforms.uIncludeRoad.value = e.target.checked ? 1.0 : 0.0;
 });
 fogToggle.addEventListener('change', (e) => {
   isFoggy = e.target.checked;
@@ -221,11 +239,25 @@ function animate(now) {
     timeOfDayHours = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
   }
 
-  const atm = evaluateAtmosphere(timeOfDayHours, isFoggy);
+  let cloudCover = 0.45;
+  let stormAmount = 0.0;
+  if (weatherMode === 'clear') { cloudCover = 0.16; stormAmount = 0.0; }
+  else if (weatherMode === 'partlyCloudy') { cloudCover = 0.48; stormAmount = 0.0; }
+  else if (weatherMode === 'overcast') { cloudCover = 0.84; stormAmount = 0.10; }
+  else if (weatherMode === 'stormy') { cloudCover = 0.95; stormAmount = 1.0; }
+  else {
+    const phase = 0.5 - 0.5 * Math.cos(sharedUniforms.uTime.value * 0.045 + 1.35);
+    cloudCover = 0.16 + phase * 0.78;
+    stormAmount = Math.max(0, Math.min(1, (phase - 0.72) / 0.28));
+  }
+
+  const atm = evaluateAtmosphere(timeOfDayHours, isFoggy, cloudCover, stormAmount);
   sharedUniforms.uSunDir.value.set(...atm.lightDir);
   sharedUniforms.uSkySunDir.value.set(...atm.sunDir);
   sharedUniforms.uMoonDir.value.set(...atm.moonDir);
   sharedUniforms.uNightAmount.value = atm.nightAmount;
+  sharedUniforms.uCloudCover.value = atm.cloudCover;
+  sharedUniforms.uStormAmount.value = atm.stormAmount;
   sharedUniforms.uSunColor.value.set(...atm.sunColor);
   sharedUniforms.uAmbientColor.value.set(...atm.ambientColor);
   sharedUniforms.uSkyTop.value.set(...atm.skyTop);

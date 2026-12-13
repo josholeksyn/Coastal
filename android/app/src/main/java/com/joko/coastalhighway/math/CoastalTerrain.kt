@@ -35,30 +35,35 @@ object CoastalTerrain {
         val autoSteepness = 0.5f + 0.5f * sin(z * 0.0022f + 0.5f)
         val steepness = if (steepnessOverride >= 0f) steepnessOverride else autoSteepness
 
-        val warpX = (Noise.fbm2D(x * 0.014f, z * 0.014f, 3, 901) - 0.5f) * 28f
-        val warpZ = (Noise.fbm2D(x * 0.014f + 31.7f, z * 0.014f - 17.3f, 3, 902) - 0.5f) * 28f
+        val warpX = (Noise.fbm2D(x * 0.008f, z * 0.008f, 3, 901) - 0.5f) * 44f
+        val warpZ = (Noise.fbm2D(x * 0.008f + 31.7f, z * 0.008f - 17.3f, 3, 902) - 0.5f) * 44f
         val wx = x + warpX
         val wz = z + warpZ
 
-        val ridge = Noise.ridgedFbm2D(wx * 0.008f, wz * 0.008f, 4, 4242)
-        val gully = Noise.ridgedFbm2D(wx * 0.024f, wz * 0.024f, 3, 7711)
-        val hills = Noise.fbm2D(wx * 0.013f, wz * 0.013f, 4, 2026)
-        val detail = Noise.fbm2D(x * 0.075f, z * 0.075f, 3, 1337) - 0.5f
+        // Broad rolling coastal massifs (5 octaves, damped 0.42 persistence, zero sharp ridge cusps)
+        val massifRaw = Noise.fbm2D(wx * 0.0055f, wz * 0.0055f, 5, 4242, persistence = 0.42f)
+        // Smooth plateau/terrace shaping so peaks are broad domed ridges rather than pyramid spikes
+        val massif = smoothstep(0.18f, 0.86f, massifRaw).pow(1.25f)
+        val gullyMask = smoothstep(0.25f, 0.78f, Noise.fbm2D(wx * 0.022f, wz * 0.022f, 3, 7711, persistence = 0.42f))
+        val hills = Noise.fbm2D(wx * 0.012f, wz * 0.012f, 4, 2026, persistence = 0.42f)
+        val detail = Noise.fbm2D(x * 0.065f, z * 0.065f, 3, 1337, persistence = 0.42f) - 0.5f
 
-        val benchHeight = spline.y + (hills - 0.5f) * lerp(6.5f, 2.5f, beachFactor) + detail * 1.8f
+        val benchHeight = spline.y + (hills - 0.5f) * lerp(6.0f, 2.2f, beachFactor) + detail * 1.4f
 
+        // Broad concave talus apron transitioning smoothly from road cut-bank into upper massifs
         val inlandDist = max(0f, -dx - 14f)
-        val slopeScale = lerp(0.06f, 0.72f, steepness)
-        val ridgeWeight = lerp(0.12f, 0.95f, steepness)
-        val rollingHills = hills * lerp(14f, 32f, steepness) * smoothstep(0f, 85f, inlandDist)
-        val erosionCut = (1f - gully) * lerp(-2f, -10f, steepness) * smoothstep(12f, 70f, inlandDist)
+        val talusProfile = (inlandDist / 380f).coerceIn(0f, 1.8f).pow(1.32f) * 380f
+        val slopeScale = lerp(0.06f, 0.62f, steepness)
+        val massifWeight = lerp(0.18f, 0.88f, steepness)
+        val rollingHills = hills * lerp(12f, 28f, steepness) * smoothstep(0f, 95f, inlandDist)
+        val erosionCut = (1f - gullyMask) * lerp(-1.5f, -7.5f, steepness) * smoothstep(18f, 90f, inlandDist)
 
         val mountainHeight =
             benchHeight +
-                inlandDist.pow(1.05f) * slopeScale * (0.45f + ridge * ridgeWeight) +
+                talusProfile * slopeScale * (0.40f + massif * massifWeight) +
                 rollingHills +
                 erosionCut +
-                detail * lerp(2.5f, 7.5f, steepness) * smoothstep(0f, 45f, inlandDist)
+                detail * lerp(1.5f, 4.0f, steepness) * smoothstep(0f, 55f, inlandDist)
 
         // Oceanward: blend between cliff dropoff and wide, gentle sandy beach slope
         val oceanDist = max(0f, dx - 10f)

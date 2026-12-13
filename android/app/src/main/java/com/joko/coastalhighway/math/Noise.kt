@@ -1,7 +1,7 @@
 package com.joko.coastalhighway.math
 
-import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.sqrt
 
 object Noise {
     fun hash2D(ix: Int, iz: Int, seed: Int = 1337): Float {
@@ -30,7 +30,7 @@ object Noise {
         return lerp(lerp(v00, v10, fx), lerp(v01, v11, fx), fz)
     }
 
-    fun fbm2D(x: Float, z: Float, octaves: Int = 4, seed: Int = 1337): Float {
+    fun fbm2D(x: Float, z: Float, octaves: Int = 4, seed: Int = 1337, persistence: Float = 0.5f): Float {
         var sum = 0f
         var amp = 0.5f
         var freq = 1f
@@ -38,7 +38,7 @@ object Noise {
         for (i in 0 until octaves) {
             sum += amp * valueNoise2D(x * freq, z * freq, seed + i * 101)
             norm += amp
-            amp *= 0.5f
+            amp *= persistence
             freq *= 2.03f
         }
         return sum / norm
@@ -51,7 +51,9 @@ object Noise {
         var norm = 0f
         for (i in 0 until octaves) {
             val n = valueNoise2D(x * freq, z * freq, seed + i * 131)
-            val ridge = 1f - abs(n * 2f - 1f)
+            val d = n * 2f - 1f
+            // Smooth-abs ridge eliminates sharp triangular spikes
+            val ridge = 1f - sqrt(d * d + 0.025f)
             sum += amp * ridge * ridge
             norm += amp
             amp *= 0.5f
