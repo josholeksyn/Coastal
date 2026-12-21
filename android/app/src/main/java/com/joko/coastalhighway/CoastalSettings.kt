@@ -22,6 +22,16 @@ object CoastalSettings {
     const val KEY_DRIVE_MODE = "drive_mode"
     const val KEY_SAFE_ROADS = "safe_roads"
     const val KEY_INCLUDE_HOUSES = "include_houses"
+    const val KEY_PERF_PRESET = "perf_preset"
+
+    // 4-tick overall Performance & Quality presets: 0 = Performance, 1 = Balanced, 2 = High, 3 = Quality
+    data class PerfPreset(val label: String, val fpsIndex: Int, val renderScalePct: Int, val drawChunks: Int)
+    val PERF_PRESETS = listOf(
+        PerfPreset("Performance", fpsIndex = 0, renderScalePct = 60, drawChunks = 10), // 30 FPS, 60%, 1200m
+        PerfPreset("Balanced", fpsIndex = 1, renderScalePct = 70, drawChunks = 13),    // 45 FPS, 70%, 1560m
+        PerfPreset("High", fpsIndex = 2, renderScalePct = 80, drawChunks = 15),        // 60 FPS, 80%, 1800m
+        PerfPreset("Quality", fpsIndex = 3, renderScalePct = 100, drawChunks = 18),    // Uncapped, 100%, 2160m
+    )
 
     const val MIN_DRAW_CHUNKS = 8
     const val MAX_DRAW_CHUNKS = 18
@@ -64,9 +74,9 @@ object CoastalSettings {
     val HILLS_VALUES = floatArrayOf(-1f, 0.02f, 0.15f, 0.5f, 0.9f)
     val HILLS_LABELS = listOf("Auto (Varying)", "Smooth Coast", "Gentle Bluffs", "Moderate", "Steep Cliffs")
 
-    // 0 = 15 FPS, 1 = 30 FPS, 2 = 60 FPS, 3 = Uncapped (0)
-    val FPS_VALUES = intArrayOf(15, 30, 60, 0)
-    val FPS_LABELS = listOf("15 FPS", "30 FPS", "60 FPS", "Uncapped")
+    // 0 = 30 FPS, 1 = 45 FPS, 2 = 60 FPS, 3 = Uncapped (0)
+    val FPS_VALUES = intArrayOf(30, 45, 60, 0)
+    val FPS_LABELS = listOf("30 FPS", "45 FPS", "60 FPS", "Uncapped")
 
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -92,5 +102,9 @@ object CoastalSettings {
         renderer.renderScale = p.getInt(KEY_RENDER_SCALE, 75).coerceIn(50, 100) / 100f
         renderer.drawChunks = p.getInt(KEY_DRAW_CHUNKS, DEFAULT_DRAW_CHUNKS).coerceIn(MIN_DRAW_CHUNKS, MAX_DRAW_CHUNKS)
         renderer.targetFps = FPS_VALUES[fpsIdx]
+    }
+
+    fun resetDefaults(context: Context) {
+        prefs(context).edit().clear().apply()
     }
 }

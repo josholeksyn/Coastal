@@ -26,6 +26,16 @@ import java.util.Locale
 class MainActivity : AppCompatActivity() {
 
     private lateinit var rootContainer: View
+    private lateinit var wallpaperWarningBanner: TextView
+    private lateinit var controlsScroll: android.widget.ScrollView
+    private lateinit var subpageHeader: View
+    private lateinit var subpageTitle: TextView
+    private lateinit var pageHome: View
+    private lateinit var pageSkyWeather: View
+    private lateinit var pageRoadLand: View
+    private lateinit var pagePerfQuality: View
+    private lateinit var pageAbout: View
+    private var currentSubpage: View? = null
     private lateinit var statsText: TextView
     private lateinit var pauseBtn: Button
     private lateinit var setWallpaperBtn: Button
@@ -33,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var renderer: CoastalRenderer
     private var updatingTimeFromRenderer = false
     private var updatingHeightFromRenderer = false
+    private var updatingFromPerfPreset = false
     private var glResumed = false
 
     private fun isLiveWallpaperActive(): Boolean {
@@ -50,11 +61,13 @@ class MainActivity : AppCompatActivity() {
             }
             glView.visibility = View.GONE
             rootContainer.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            wallpaperWarningBanner.visibility = View.GONE
             setWallpaperBtn.visibility = View.GONE
             pauseBtn.visibility = View.GONE
             statsText.text = "Live Wallpaper Active"
         } else {
             rootContainer.setBackgroundColor(0xFF0B1622.toInt())
+            wallpaperWarningBanner.visibility = View.VISIBLE
             glView.visibility = View.VISIBLE
             renderer.resetFrameTimer()
             if (!glResumed) {
@@ -86,9 +99,54 @@ class MainActivity : AppCompatActivity() {
 
         val prefs = CoastalSettings.prefs(this)
         rootContainer = findViewById(R.id.rootContainer)
+        wallpaperWarningBanner = findViewById(R.id.wallpaperWarningBanner)
+        controlsScroll = findViewById(R.id.controlsScroll)
+        subpageHeader = findViewById(R.id.subpageHeader)
+        subpageTitle = findViewById(R.id.subpageTitle)
+        val backToHomeBtn = findViewById<Button>(R.id.backToHomeBtn)
+        pageHome = findViewById(R.id.pageHome)
+        pageSkyWeather = findViewById(R.id.pageSkyWeather)
+        pageRoadLand = findViewById(R.id.pageRoadLand)
+        pagePerfQuality = findViewById(R.id.pagePerfQuality)
+        pageAbout = findViewById(R.id.pageAbout)
         statsText = findViewById(R.id.statsText)
-        val controlsPanel = findViewById<LinearLayout>(R.id.controlsPanel)
         val toggleHudBtn = findViewById<Button>(R.id.toggleHudBtn)
+
+        fun showPage(page: View, title: String? = null) {
+            pageHome.visibility = if (page === pageHome) View.VISIBLE else View.GONE
+            pageSkyWeather.visibility = if (page === pageSkyWeather) View.VISIBLE else View.GONE
+            pageRoadLand.visibility = if (page === pageRoadLand) View.VISIBLE else View.GONE
+            pagePerfQuality.visibility = if (page === pagePerfQuality) View.VISIBLE else View.GONE
+            pageAbout.visibility = if (page === pageAbout) View.VISIBLE else View.GONE
+            currentSubpage = if (page === pageHome) null else page
+            if (title == null) {
+                subpageHeader.visibility = View.GONE
+            } else {
+                subpageTitle.text = title
+                subpageHeader.visibility = View.VISIBLE
+            }
+            controlsScroll.layoutParams = controlsScroll.layoutParams.apply {
+                height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            }
+            controlsScroll.scrollTo(0, 0)
+        }
+
+        findViewById<View>(R.id.navSkyWeather).setOnClickListener { showPage(pageSkyWeather, "SKY & WEATHER") }
+        findViewById<View>(R.id.navRoadLand).setOnClickListener { showPage(pageRoadLand, "ROAD & LAND") }
+        findViewById<View>(R.id.navPerfQuality).setOnClickListener { showPage(pagePerfQuality, "PERFORMANCE & QUALITY") }
+        findViewById<View>(R.id.navAbout).setOnClickListener { showPage(pageAbout, "ABOUT") }
+        backToHomeBtn.setOnClickListener { showPage(pageHome, null) }
+
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (currentSubpage != null) {
+                    showPage(pageHome, null)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
         val timeModeSpinner = findViewById<Spinner>(R.id.timeModeSpinner)
         val sunSpinner = findViewById<Spinner>(R.id.sunSpinner)
         val timeLabel = findViewById<TextView>(R.id.timeLabel)
@@ -98,6 +156,8 @@ class MainActivity : AppCompatActivity() {
         val hillsSpinner = findViewById<Spinner>(R.id.hillsSpinner)
         val roadSpinner = findViewById<Spinner>(R.id.roadSpinner)
         val safeRoadsCheck = findViewById<CheckBox>(R.id.safeRoadsCheck)
+        val perfPresetLabel = findViewById<TextView>(R.id.perfPresetLabel)
+        val perfPresetSeek = findViewById<SeekBar>(R.id.perfPresetSeek)
         val fpsSpinner = findViewById<Spinner>(R.id.fpsSpinner)
         val speedLabel = findViewById<TextView>(R.id.speedLabel)
         val speedSeek = findViewById<SeekBar>(R.id.speedSeek)
@@ -109,8 +169,21 @@ class MainActivity : AppCompatActivity() {
         val scaleSeek = findViewById<SeekBar>(R.id.scaleSeek)
         val drawDistLabel = findViewById<TextView>(R.id.drawDistLabel)
         val drawDistSeek = findViewById<SeekBar>(R.id.drawDistSeek)
+        val resetDefaultsBtn = findViewById<Button>(R.id.resetDefaultsBtn)
+        val moreJokoBtn = findViewById<Button>(R.id.moreJokoBtn)
         pauseBtn = findViewById(R.id.pauseBtn)
         setWallpaperBtn = findViewById(R.id.setWallpaperBtn)
+
+        // Measure home page cleanly; cap sub-page height at ~58% so the coastline stays framed above
+        val maxScrollH = (resources.displayMetrics.heightPixels * 0.58f).toInt().coerceAtLeast(360)
+        controlsScroll.layoutParams = controlsScroll.layoutParams.apply {
+            height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        }
+        controlsScroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (controlsScroll.height > maxScrollH) {
+                controlsScroll.layoutParams = controlsScroll.layoutParams.apply { height = maxScrollH }
+            }
+        }
 
         glView = findViewById(R.id.glSurfaceView)
         glView.setEGLContextClientVersion(3)
@@ -151,8 +224,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         toggleHudBtn.setOnClickListener {
-            val showing = controlsPanel.visibility == View.VISIBLE
-            controlsPanel.visibility = if (showing) View.GONE else View.VISIBLE
+            val showing = controlsScroll.visibility == View.VISIBLE
+            controlsScroll.visibility = if (showing) View.GONE else View.VISIBLE
+            if (showing) {
+                subpageHeader.visibility = View.GONE
+            } else if (currentSubpage != null) {
+                subpageHeader.visibility = View.VISIBLE
+            }
             toggleHudBtn.text = if (showing) "Show" else "Hide"
         }
 
@@ -234,6 +312,23 @@ class MainActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
+        fun syncPerfPresetLabel() {
+            val fpsIdx = fpsSpinner.selectedItemPosition
+            val scalePct = 50 + scaleSeek.progress * 5
+            val chunks = CoastalSettings.MIN_DRAW_CHUNKS + drawDistSeek.progress
+            val match = CoastalSettings.PERF_PRESETS.indexOfFirst {
+                it.fpsIndex == fpsIdx && it.renderScalePct == scalePct && it.drawChunks == chunks
+            }
+            if (match >= 0) {
+                updatingFromPerfPreset = true
+                perfPresetSeek.progress = match
+                perfPresetLabel.text = CoastalSettings.PERF_PRESETS[match].label
+                updatingFromPerfPreset = false
+            } else {
+                perfPresetLabel.text = "Custom"
+            }
+        }
+
         fpsSpinner.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
@@ -244,6 +339,7 @@ class MainActivity : AppCompatActivity() {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 renderer.targetFps = CoastalSettings.FPS_VALUES[pos]
                 prefs.edit().putInt(CoastalSettings.KEY_FPS_CAP, pos).apply()
+                if (!updatingFromPerfPreset) syncPerfPresetLabel()
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
@@ -332,6 +428,7 @@ class MainActivity : AppCompatActivity() {
                 renderer.renderScale = pct / 100f
                 scaleLabel.text = "Size: $pct%"
                 prefs.edit().putInt(CoastalSettings.KEY_RENDER_SCALE, pct).apply()
+                if (!updatingFromPerfPreset) syncPerfPresetLabel()
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}
@@ -348,10 +445,39 @@ class MainActivity : AppCompatActivity() {
                 renderer.drawChunks = chunks
                 drawDistLabel.text = "Draw: ${chunks * 120}m"
                 prefs.edit().putInt(CoastalSettings.KEY_DRAW_CHUNKS, chunks).apply()
+                if (!updatingFromPerfPreset) syncPerfPresetLabel()
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
+
+        perfPresetSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser || updatingFromPerfPreset) return
+                val preset = CoastalSettings.PERF_PRESETS[progress.coerceIn(0, CoastalSettings.PERF_PRESETS.lastIndex)]
+                updatingFromPerfPreset = true
+                perfPresetLabel.text = preset.label
+                fpsSpinner.setSelection(preset.fpsIndex)
+                renderer.targetFps = CoastalSettings.FPS_VALUES[preset.fpsIndex]
+                scaleSeek.progress = ((preset.renderScalePct - 50) / 5).coerceIn(0, 10)
+                renderer.renderScale = preset.renderScalePct / 100f
+                scaleLabel.text = "Size: ${preset.renderScalePct}%"
+                drawDistSeek.progress = (preset.drawChunks - CoastalSettings.MIN_DRAW_CHUNKS)
+                    .coerceIn(0, CoastalSettings.MAX_DRAW_CHUNKS - CoastalSettings.MIN_DRAW_CHUNKS)
+                renderer.drawChunks = preset.drawChunks
+                drawDistLabel.text = "Draw: ${preset.drawChunks * 120}m"
+                prefs.edit()
+                    .putInt(CoastalSettings.KEY_PERF_PRESET, progress)
+                    .putInt(CoastalSettings.KEY_FPS_CAP, preset.fpsIndex)
+                    .putInt(CoastalSettings.KEY_RENDER_SCALE, preset.renderScalePct)
+                    .putInt(CoastalSettings.KEY_DRAW_CHUNKS, preset.drawChunks)
+                    .apply()
+                updatingFromPerfPreset = false
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+        syncPerfPresetLabel()
 
         roadSpinner.adapter = ArrayAdapter(
             this,
@@ -390,7 +516,7 @@ class MainActivity : AppCompatActivity() {
             pauseBtn.text = if (renderer.isPaused) "Play" else "Pause"
         }
 
-        setWallpaperBtn.setOnClickListener {
+        val launchWallpaperPicker = {
             val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).apply {
                 putExtra(
                     WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
@@ -401,6 +527,33 @@ class MainActivity : AppCompatActivity() {
                 startActivity(intent)
             } catch (_: Exception) {
                 startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
+            }
+        }
+        setWallpaperBtn.setOnClickListener { launchWallpaperPicker() }
+        wallpaperWarningBanner.setOnClickListener { launchWallpaperPicker() }
+
+        resetDefaultsBtn.setOnClickListener {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Reset Defaults")
+                .setMessage("Reset all Coastal Highway settings back to their default values?")
+                .setPositiveButton("Reset") { _, _ ->
+                    CoastalSettings.resetDefaults(this)
+                    CoastalSettings.applyTo(this, renderer, defaultFpsIndex = 2)
+                    recreate()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+
+        moreJokoBtn.setOnClickListener {
+            try {
+                startActivity(
+                    Intent(
+                        Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://play.google.com/store/apps/developer?id=Joko+Interactive"),
+                    )
+                )
+            } catch (_: Exception) {
             }
         }
     }

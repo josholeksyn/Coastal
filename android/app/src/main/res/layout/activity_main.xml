@@ -10,6 +10,26 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <!-- Red warning banner at top when live wallpaper is NOT set -->
+    <TextView
+        android:id="@+id/wallpaperWarningBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="24dp"
+        android:background="#CC9E1B1B"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="10dp"
+        android:text="Coastal Highway is not set as your live wallpaper — tap here or Set Wallpaper below."
+        android:textColor="#FFFFFF"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/hudContainer"
         android:layout_width="match_parent"
@@ -17,309 +37,687 @@
         android:layout_gravity="bottom|center_horizontal"
         android:layout_marginHorizontal="16dp"
         android:layout_marginBottom="20dp"
-        android:background="#C40C121A"
+        android:background="#CC0C121A"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:padding="14dp">
 
+        <!-- Header shown on sub-pages with Back button -->
         <LinearLayout
-            android:id="@+id/controlsPanel"
+            android:id="@+id/subpageHeader"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/backToHomeBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:backgroundTint="#23374C"
+                android:minWidth="0dp"
+                android:paddingHorizontal="16dp"
+                android:text="← Back"
+                android:textColor="#DCEBFF"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/subpageTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:letterSpacing="0.06"
+                android:text="SKY &amp; WEATHER"
+                android:textColor="#9FC5E8"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ScrollView
+            android:id="@+id/controlsScroll"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="10dp"
-            android:orientation="vertical">
+            android:fadeScrollbars="false"
+            android:scrollbars="vertical">
 
-            <LinearLayout
+            <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:paddingEnd="4dp">
 
-                <TextView
-                    android:layout_width="76dp"
+                <!-- HOME PAGE: Section menu with generous spacing -->
+                <LinearLayout
+                    android:id="@+id/pageHome"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Clock"
-                    android:textColor="#EEF4F8"
-                    android:textSize="12sp" />
+                    android:orientation="vertical">
 
-                <Spinner
-                    android:id="@+id/timeModeSpinner"
-                    android:layout_width="0dp"
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:letterSpacing="0.08"
+                        android:text="SETTINGS"
+                        android:textColor="#9FC5E8"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:id="@+id/navSkyWeather"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="#26FFFFFF"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="16dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Sky &amp; Weather"
+                                android:textColor="#FFFFFF"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="Clock, sun framing, time of day, weather &amp; snow"
+                                android:textColor="#B0C4D6"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="›"
+                            android:textColor="#9FC5E8"
+                            android:textSize="22sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/navRoadLand"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="#26FFFFFF"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="16dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Road &amp; Land"
+                                android:textColor="#FFFFFF"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="Hills, highway, coastal homes, speed &amp; camera"
+                                android:textColor="#B0C4D6"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="›"
+                            android:textColor="#9FC5E8"
+                            android:textSize="22sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/navPerfQuality"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="#26FFFFFF"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="16dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Performance &amp; Quality"
+                                android:textColor="#FFFFFF"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="Overall preset, FPS cap, render size &amp; draw distance"
+                                android:textColor="#B0C4D6"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="›"
+                            android:textColor="#9FC5E8"
+                            android:textSize="22sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/navAbout"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="#26FFFFFF"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="16dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="About"
+                                android:textColor="#FFFFFF"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="Version info, reset defaults &amp; more Joko apps"
+                                android:textColor="#B0C4D6"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="›"
+                            android:textColor="#9FC5E8"
+                            android:textSize="22sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- PAGE 1: SKY & WEATHER (one setting per row) -->
+                <LinearLayout
+                    android:id="@+id/pageSkyWeather"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1" />
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
-                <Spinner
-                    android:id="@+id/sunSpinner"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
-            </LinearLayout>
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Clock Mode"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Match real time, cycle 24 hours, or pick manually"
+                        android:textColor="#9FB0C2"
+                        android:textSize="11sp" />
+                    <Spinner
+                        android:id="@+id/timeModeSpinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="12dp" />
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                    <TextView
+                        android:id="@+id/timeLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Time 12:00"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Drag to scrub solar elevation and lighting"
+                        android:textColor="#9FB0C2"
+                        android:textSize="11sp" />
+                    <SeekBar
+                        android:id="@+id/timeSeek"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginBottom="12dp"
+                        android:max="95"
+                        android:progress="48" />
 
-                <TextView
-                    android:id="@+id/timeLabel"
-                    android:layout_width="76dp"
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Sun Over Water"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Frame sunrise, sunset, or both over the Pacific"
+                        android:textColor="#9FB0C2"
+                        android:textSize="11sp" />
+                    <Spinner
+                        android:id="@+id/sunSpinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="12dp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Sky &amp; Weather"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Auto cycles clear through storm; snow is manual"
+                        android:textColor="#9FB0C2"
+                        android:textSize="11sp" />
+                    <Spinner
+                        android:id="@+id/weatherSpinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" />
+                </LinearLayout>
+
+                <!-- PAGE 2: ROAD & LAND (one setting per row) -->
+                <LinearLayout
+                    android:id="@+id/pageRoadLand"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Time 12:00"
-                    android:textColor="#EEF4F8"
-                    android:textSize="12sp" />
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
-                <SeekBar
-                    android:id="@+id/timeSeek"
-                    android:layout_width="0dp"
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Coastal Terrain"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Vary cliff steepness or lock a coastal profile"
+                        android:textColor="#9FB0C2"
+                        android:textSize="11sp" />
+                    <Spinner
+                        android:id="@+id/hillsSpinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="12dp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Highway Mode"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Always show the road, vary naturally, or hide"
+                        android:textColor="#9FB0C2"
+                        android:textSize="11sp" />
+                    <Spinner
+                        android:id="@+id/roadSpinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="10dp" />
+
+                    <CheckBox
+                        android:id="@+id/homesCheck"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:paddingVertical="4dp"
+                        android:text="Coastal Homes — hillside &amp; beach house strips"
+                        android:textColor="#EEF4F8"
+                        android:textSize="13sp" />
+
+                    <CheckBox
+                        android:id="@+id/safeRoadsCheck"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:checked="false"
+                        android:paddingVertical="4dp"
+                        android:text="Safe Roads — keep highway farther from cliff edge"
+                        android:textColor="#EEF4F8"
+                        android:textSize="13sp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="8dp"
+                        android:background="#339FC5E8" />
+
+                    <CheckBox
+                        android:id="@+id/driveModeCheck"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:checked="false"
+                        android:paddingVertical="4dp"
+                        android:text="Drive Mode — lock camera low over the road"
+                        android:textColor="#EEF4F8"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/speedLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Speed: 5"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                    <SeekBar
+                        android:id="@+id/speedSeek"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="12dp"
+                        android:max="60"
+                        android:progress="5" />
+
+                    <TextView
+                        android:id="@+id/heightLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Height: 90"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                    <SeekBar
+                        android:id="@+id/heightSeek"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="6dp"
+                        android:max="80"
+                        android:progress="80" />
+
+                    <CheckBox
+                        android:id="@+id/autoHeightCheck"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:checked="false"
+                        android:paddingVertical="4dp"
+                        android:text="Vary Camera Height automatically"
+                        android:textColor="#EEF4F8"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- PAGE 3: PERFORMANCE & QUALITY (one setting per row) -->
+                <LinearLayout
+                    android:id="@+id/pagePerfQuality"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:max="95"
-                    android:progress="48" />
-            </LinearLayout>
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-                <TextView
-                    android:layout_width="44dp"
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Overall Preset"
+                            android:textColor="#FFFFFF"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/perfPresetLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Balanced"
+                            android:textColor="#9FC5E8"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Adjusts FPS, render size, and draw distance together"
+                        android:textColor="#9FB0C2"
+                        android:textSize="11sp" />
+
+                    <SeekBar
+                        android:id="@+id/perfPresetSeek"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:max="3"
+                        android:progress="1" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="14dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Perf"
+                            android:textColor="#9FB0C2"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="Balanced"
+                            android:textColor="#9FB0C2"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="High"
+                            android:textColor="#9FB0C2"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="end"
+                            android:text="Quality"
+                            android:textColor="#9FB0C2"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginBottom="12dp"
+                        android:background="#339FC5E8" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Frame Rate Limit (FPS)"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                    <Spinner
+                        android:id="@+id/fpsSpinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="12dp" />
+
+                    <TextView
+                        android:id="@+id/scaleLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Size: 75%"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Lower resolution upscales cleanly for better battery"
+                        android:textColor="#9FB0C2"
+                        android:textSize="11sp" />
+                    <SeekBar
+                        android:id="@+id/scaleSeek"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="12dp"
+                        android:max="10"
+                        android:progress="5" />
+
+                    <TextView
+                        android:id="@+id/drawDistLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Draw: 1680m"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Maximum terrain distance before horizon mist"
+                        android:textColor="#9FB0C2"
+                        android:textSize="11sp" />
+                    <SeekBar
+                        android:id="@+id/drawDistSeek"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:max="10"
+                        android:progress="6" />
+                </LinearLayout>
+
+                <!-- PAGE 4: ABOUT -->
+                <LinearLayout
+                    android:id="@+id/pageAbout"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Sky"
-                    android:textColor="#EEF4F8"
-                    android:textSize="12sp" />
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
-                <Spinner
-                    android:id="@+id/weatherSpinner"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1" />
+                    <TextView
+                        android:id="@+id/aboutText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="14dp"
+                        android:lineSpacingExtra="3dp"
+                        android:text="Coastal Highway Live Wallpaper · v0.1\n\nReal-time procedural Big Sur coastline rendered in OpenGL ES 3.0 with dynamic sky, weather, foliage, and coastal architecture.\n\njoko.interactive@gmail.com"
+                        android:textColor="#D0DCE8"
+                        android:textSize="13sp" />
 
-                <CheckBox
-                    android:id="@+id/homesCheck"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checked="true"
-                    android:text="Homes"
-                    android:textColor="#EEF4F8"
-                    android:textSize="12sp" />
-            </LinearLayout>
+                    <Button
+                        android:id="@+id/pauseBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginBottom="10dp"
+                        android:backgroundTint="#2B3D52"
+                        android:text="Pause"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp" />
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                    <Button
+                        android:id="@+id/setWallpaperBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginBottom="10dp"
+                        android:backgroundTint="#1E6091"
+                        android:text="Set Wallpaper"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp" />
 
-                <TextView
-                    android:layout_width="44dp"
-                    android:layout_height="wrap_content"
-                    android:text="Hills"
-                    android:textColor="#EEF4F8"
-                    android:textSize="12sp" />
+                    <Button
+                        android:id="@+id/moreJokoBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginBottom="10dp"
+                        android:backgroundTint="#23374C"
+                        android:text="More Joko Apps"
+                        android:textColor="#DCEBFF"
+                        android:textSize="14sp" />
 
-                <Spinner
-                    android:id="@+id/hillsSpinner"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1" />
-
-                <Spinner
-                    android:id="@+id/roadSpinner"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
-
-                <CheckBox
-                    android:id="@+id/safeRoadsCheck"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checked="false"
-                    android:text="Safe"
-                    android:textColor="#EEF4F8"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/speedLabel"
-                    android:layout_width="76dp"
-                    android:layout_height="wrap_content"
-                    android:text="Speed: 5"
-                    android:textColor="#EEF4F8"
-                    android:textSize="12sp" />
-
-                <SeekBar
-                    android:id="@+id/speedSeek"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:max="60"
-                    android:progress="5" />
-
-                <CheckBox
-                    android:id="@+id/driveModeCheck"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checked="false"
-                    android:text="Drive"
-                    android:textColor="#EEF4F8"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/heightLabel"
-                    android:layout_width="76dp"
-                    android:layout_height="wrap_content"
-                    android:text="Height: 90"
-                    android:textColor="#EEF4F8"
-                    android:textSize="12sp" />
-
-                <SeekBar
-                    android:id="@+id/heightSeek"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:max="80"
-                    android:progress="80" />
-
-                <CheckBox
-                    android:id="@+id/autoHeightCheck"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checked="false"
-                    android:text="Vary"
-                    android:textColor="#EEF4F8"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="8dp"
-                android:background="#339FC5E8" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:letterSpacing="0.08"
-                android:text="PERFORMANCE"
-                android:textColor="#9FC5E8"
-                android:textSize="10sp"
-                android:textStyle="bold" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="82dp"
-                    android:layout_height="wrap_content"
-                    android:text="FPS"
-                    android:textColor="#EEF4F8"
-                    android:textSize="12sp" />
-
-                <Spinner
-                    android:id="@+id/fpsSpinner"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/scaleLabel"
-                    android:layout_width="82dp"
-                    android:layout_height="wrap_content"
-                    android:text="Size: 75%"
-                    android:textColor="#EEF4F8"
-                    android:textSize="12sp" />
-
-                <SeekBar
-                    android:id="@+id/scaleSeek"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:max="10"
-                    android:progress="5" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/drawDistLabel"
-                    android:layout_width="82dp"
-                    android:layout_height="wrap_content"
-                    android:text="Draw: 1680m"
-                    android:textColor="#EEF4F8"
-                    android:textSize="12sp" />
-
-                <SeekBar
-                    android:id="@+id/drawDistSeek"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:max="10"
-                    android:progress="6" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/pauseBtn"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:backgroundTint="#2B3D52"
-                    android:text="Pause"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp" />
-
-                <Button
-                    android:id="@+id/setWallpaperBtn"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:layout_marginStart="8dp"
-                    android:backgroundTint="#1E6091"
-                    android:text="Set Wallpaper"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp" />
-            </LinearLayout>
-        </LinearLayout>
+                    <Button
+                        android:id="@+id/resetDefaultsBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:backgroundTint="#4A2B33"
+                        android:text="Reset Defaults"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp" />
+                </LinearLayout>
+            </FrameLayout>
+        </ScrollView>
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -340,13 +738,13 @@
             <Button
                 android:id="@+id/toggleHudBtn"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
+                android:layout_height="44dp"
                 android:backgroundTint="#2B3D52"
                 android:minWidth="0dp"
-                android:paddingHorizontal="12dp"
+                android:paddingHorizontal="18dp"
                 android:text="Hide"
                 android:textColor="#FFFFFF"
-                android:textSize="11sp" />
+                android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

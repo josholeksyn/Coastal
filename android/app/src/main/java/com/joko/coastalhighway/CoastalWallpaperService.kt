@@ -42,7 +42,7 @@ class CoastalWallpaperService : WallpaperService() {
             super.onCreate(surfaceHolder)
             setOffsetNotificationsEnabled(true)
 
-            val defaultFpsIdx = if (isPreview) 2 else 1 // 60 FPS in preview, 30 FPS on home screen (15 FPS also available)
+            val defaultFpsIdx = if (isPreview) 2 else 0 // 60 FPS in preview, 30 FPS on home screen (45/60/Uncapped available)
             val r = CoastalRenderer(applicationContext) { fps, worldZ, chunks, hour, height ->
                 if (!isPreview) {
                     statsListener?.invoke(fps, worldZ, chunks, hour, height)
