@@ -82,6 +82,7 @@ uniform float uFogDensity;
 uniform float uNightAmount;
 uniform float uDrawDist;
 uniform float uIncludeRoad;
+uniform float uSteepness;
 uniform sampler2D uRockTex;
 uniform sampler2D uRockNormal;
 uniform sampler2D uGrassTex;
@@ -136,12 +137,12 @@ float sampleShadow(vec3 worldPos, vec3 N, vec3 L) {
     vec3 proj = sc.xyz / sc.w * 0.5 + 0.5;
     if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 0.995) return 1.0;
     float bias = 0.0014 + 0.0028 * (1.0 - max(dot(N, L), 0.0));
-    vec2 texel = vec2(1.0 / 1024.0);
+    vec2 texel = vec2(1.35 / 1024.0);
     float lit = 0.0;
-    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2(-0.5, -0.5) * texel).r);
-    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2( 0.5, -0.5) * texel).r);
-    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2(-0.5,  0.5) * texel).r);
-    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2( 0.5,  0.5) * texel).r);
+    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2(-1.0, -1.0) * texel).r);
+    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2( 1.0, -1.0) * texel).r);
+    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2(-1.0,  1.0) * texel).r);
+    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2( 1.0,  1.0) * texel).r);
     lit *= 0.25;
     vec2 edge = smoothstep(vec2(0.01), vec2(0.10), proj.xy) * smoothstep(vec2(0.01), vec2(0.10), 1.0 - proj.xy);
     float fade = edge.x * edge.y * uShadowStrength;
@@ -286,7 +287,9 @@ void main() {
     float pebbleGrain = dot(rockPhoto, vec3(0.33, 0.34, 0.33));
     vec3 sandBeach = mix(vec3(0.76, 0.69, 0.56), vec3(0.62, 0.55, 0.43), clamp(fineGrain * 0.45 + pebbleGrain * 0.50, 0.0, 1.0));
     float beachWave = sin(vWorldPos.z * 0.0017 - 0.9) * 0.5 + 0.5;
-    float beachFactor = smoothstep(0.50, 0.86, beachWave);
+    float autoSteep = 0.5 + 0.5 * sin(vWorldPos.z * 0.0022 + 0.5);
+    float effSteep = (uSteepness >= 0.0) ? uSteepness : autoSteep;
+    float beachFactor = smoothstep(mix(0.14, 0.60, effSteep), mix(0.52, 0.90, effSteep), beachWave);
     float beachNoise = (clumpField - 0.5) * 2.2 + (midDetail - 0.5) * 1.1;
     float flatBeach = (1.0 - smoothstep(0.08, 0.22, slope)) * smoothstep(-1.5, -0.2, vWorldPos.y) * (1.0 - smoothstep(2.4, 8.2, vWorldPos.y + beachNoise));
 
@@ -392,7 +395,8 @@ void main() {
 
     vec3 directLit = evalGGX(N, V, L, albedoLin, roughness, F0) * sunLin * sunVis * ledgeShadow * mix(0.55, 1.0, vAO);
 
-    vec3 skyAmbient = ambLin * vec3(0.86, 0.96, 1.18) * 1.15;
+    vec3 skyTint = mix(vec3(0.88, 0.95, 1.10), vec3(1.08, 0.90, 0.78), lowSun * 0.70);
+    vec3 skyAmbient = ambLin * skyTint * 1.12;
     float sunBounce = 0.15 + 0.85 * clamp(L.y * 2.5 + 0.15, 0.0, 1.0);
     vec3 ochreGround = vec3(0.11, 0.075, 0.042) * sunBounce;
     vec3 oceanGround = vec3(0.03, 0.095, 0.11) * sunBounce;
@@ -677,6 +681,7 @@ uniform vec3 uSkyTop;
 uniform vec3 uSkyHorizon;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
+uniform float uSunOrbVis;
 
 out vec4 fragColor;
 
@@ -771,9 +776,9 @@ void main() {
     vec3 goldMie = mix(sunColLin, vec3(1.0, 0.40, 0.09), lowSun * 0.72);
     float mieHorizon = pow(sunCos, 3.6) * exp(-up * 5.2) * (0.14 + 0.52 * lowSun) * (1.0 - uNightAmount) * (1.0 - uStormAmount * 0.8);
     sky += goldMie * mieHorizon;
-    float halo = pow(sunCos, 22.0) * (0.14 + 0.24 * lowSun);
-    float sunCorona = pow(sunCos, 180.0) * (0.65 + 0.85 * lowSun);
-    float disc = smoothstep(0.99972, 0.99990, sunCos) * (4.6 + 3.2 * lowSun);
+    float halo = pow(sunCos, 22.0) * (0.14 + 0.24 * lowSun) * uSunOrbVis;
+    float sunCorona = pow(sunCos, 180.0) * (0.65 + 0.85 * lowSun) * uSunOrbVis;
+    float disc = smoothstep(0.99972, 0.99990, sunCos) * (4.6 + 3.2 * lowSun) * uSunOrbVis;
     vec3 coreCol = mix(sunColLin, vec3(1.0, 0.95, 0.82), 0.80);
     sky += (goldMie * (halo + sunCorona) + coreCol * disc) * dayVis;
 
@@ -891,6 +896,7 @@ uniform float uFogDensity;
 uniform float uNightAmount;
 uniform float uDrawDist;
 uniform float uIncludeRoad;
+uniform float uSteepness;
 uniform int uSnowMode;
 uniform float uSnowIntensity;
 uniform vec4 uBeachStrips[4];
@@ -942,12 +948,12 @@ float rSampleShadow(vec3 worldPos, vec3 N, vec3 L) {
     vec3 proj = sc.xyz / sc.w * 0.5 + 0.5;
     if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 0.995) return 1.0;
     float bias = 0.0012 + 0.0024 * (1.0 - max(dot(N, L), 0.0));
-    vec2 texel = vec2(1.0 / 1024.0);
+    vec2 texel = vec2(1.35 / 1024.0);
     float lit = 0.0;
-    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2(-0.5, -0.5) * texel).r);
-    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2( 0.5, -0.5) * texel).r);
-    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2(-0.5,  0.5) * texel).r);
-    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2( 0.5,  0.5) * texel).r);
+    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2(-1.0, -1.0) * texel).r);
+    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2( 1.0, -1.0) * texel).r);
+    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2(-1.0,  1.0) * texel).r);
+    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2( 1.0,  1.0) * texel).r);
     lit *= 0.25;
     vec2 edge = smoothstep(vec2(0.01), vec2(0.10), proj.xy) * smoothstep(vec2(0.01), vec2(0.10), 1.0 - proj.xy);
     return mix(1.0, lit, edge.x * edge.y * uShadowStrength);
@@ -1157,6 +1163,7 @@ uniform float uFogDensity;
 uniform float uNightAmount;
 uniform float uDrawDist;
 uniform float uIncludeRoad;
+uniform float uSteepness;
 uniform float uSnowIntensity;
 
 out vec4 fragColor;
@@ -1982,12 +1989,12 @@ float aSampleShadow(vec3 worldPos, vec3 N, vec3 L) {
     vec3 proj = sc.xyz / sc.w * 0.5 + 0.5;
     if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 0.995) return 1.0;
     float bias = 0.0014 + 0.0026 * (1.0 - max(dot(N, L), 0.0));
-    vec2 texel = vec2(1.0 / 1024.0);
+    vec2 texel = vec2(1.35 / 1024.0);
     float lit = 0.0;
-    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2(-0.5, -0.5) * texel).r);
-    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2( 0.5, -0.5) * texel).r);
-    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2(-0.5,  0.5) * texel).r);
-    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2( 0.5,  0.5) * texel).r);
+    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2(-1.0, -1.0) * texel).r);
+    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2( 1.0, -1.0) * texel).r);
+    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2(-1.0,  1.0) * texel).r);
+    lit += step(proj.z - bias, texture(uShadowMap, proj.xy + vec2( 1.0,  1.0) * texel).r);
     lit *= 0.25;
     vec2 edge = smoothstep(vec2(0.01), vec2(0.10), proj.xy) * smoothstep(vec2(0.01), vec2(0.10), 1.0 - proj.xy);
     return mix(1.0, lit, edge.x * edge.y * uShadowStrength);
@@ -2074,7 +2081,12 @@ void main() {
         }
     } else if (matId < 4.5) {
         vec4 winAtlas = sampleArchAtlas(uArchAtlas, 1.0, 1.0, vUv, vec2(0.34, 0.36));
-        float paneMask = step(0.45, winAtlas.a);
+        // Anti-aliased pane mask eliminates shimmering/z-fight-like sparkle on thin window mullions
+        float aFw = clamp(fwidth(winAtlas.a) * 1.1, 0.08, 0.32);
+        float paneMask = smoothstep(0.45 - aFw, 0.45 + aFw, winAtlas.a);
+        // Smoothly soften high-frequency mullion noise into warm window glow at longer distances
+        float distSmooth = smoothstep(75.0, 185.0, dist);
+        paneMask = mix(paneMask, clamp(winAtlas.a * 1.05, 0.0, 1.0), distSmooth * 0.80);
         isGlass = paneMask;
         albedo = winAtlas.rgb;
         roughness = mix(0.38, 0.08, paneMask);

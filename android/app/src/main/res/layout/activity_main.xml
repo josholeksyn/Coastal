@@ -10,36 +10,79 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- Red warning banner at top when live wallpaper is NOT set -->
-    <TextView
-        android:id="@+id/wallpaperWarningBanner"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginTop="24dp"
-        android:background="#CC9E1B1B"
-        android:clickable="true"
-        android:focusable="true"
-        android:gravity="center"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="10dp"
-        android:text="Coastal Highway is not set as your live wallpaper — tap here or Set Wallpaper below."
-        android:textColor="#FFFFFF"
-        android:textSize="12sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
-
     <LinearLayout
-        android:id="@+id/hudContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|center_horizontal"
         android:layout_marginHorizontal="16dp"
         android:layout_marginBottom="20dp"
-        android:background="#CC0C121A"
-        android:orientation="vertical"
-        android:padding="14dp">
+        android:orientation="vertical">
+
+        <!-- Dismissible location prompt banner (only shown when location permission isn't granted) -->
+        <LinearLayout
+            android:id="@+id/locationPromptBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_location_banner"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingEnd="6dp"
+            android:paddingVertical="8dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/locationPromptText"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingVertical="4dp"
+                android:text="Tap to allow location for Live Weather &amp; exact sunrise/sunset."
+                android:textColor="#FFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/locationPromptDismiss"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="✕"
+                android:textColor="#DCEBFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Red warning banner attached right above the settings panel (clear of front camera) -->
+        <TextView
+            android:id="@+id/wallpaperWarningBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_warning_banner"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="10dp"
+            android:text="Coastra Pro Live Wallpaper is not set — tap here to set it."
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/hudContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_hud_panel"
+            android:orientation="vertical"
+            android:padding="14dp">
 
         <!-- Header shown on sub-pages with Back button -->
         <LinearLayout
@@ -55,12 +98,14 @@
                 android:id="@+id/backToHomeBtn"
                 android:layout_width="wrap_content"
                 android:layout_height="44dp"
-                android:backgroundTint="#23374C"
+                android:background="@drawable/bg_button_rounded"
+                android:backgroundTint="#DCE8F4"
                 android:minWidth="0dp"
                 android:paddingHorizontal="16dp"
-                android:text="← Back"
-                android:textColor="#DCEBFF"
-                android:textSize="13sp" />
+                android:text="‹  Back"
+                android:textColor="#0E1B2A"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/subpageTitle"
@@ -109,7 +154,7 @@
                         android:id="@+id/navSkyWeather"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="#26FFFFFF"
+                        android:background="@drawable/bg_settings_card"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_vertical"
@@ -153,7 +198,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:background="#26FFFFFF"
+                        android:background="@drawable/bg_settings_card"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_vertical"
@@ -197,7 +242,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:background="#26FFFFFF"
+                        android:background="@drawable/bg_settings_card"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_vertical"
@@ -241,7 +286,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:background="#26FFFFFF"
+                        android:background="@drawable/bg_settings_card"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_vertical"
@@ -306,8 +351,13 @@
                         android:id="@+id/timeModeSpinner"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:layout_marginBottom="12dp" />
+                        android:layout_marginTop="4dp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="10dp"
+                        android:background="#269FC5E8" />
 
                     <TextView
                         android:id="@+id/timeLabel"
@@ -328,9 +378,14 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:layout_marginBottom="12dp"
                         android:max="95"
                         android:progress="48" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="10dp"
+                        android:background="#269FC5E8" />
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -349,8 +404,13 @@
                         android:id="@+id/sunSpinner"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:layout_marginBottom="12dp" />
+                        android:layout_marginTop="4dp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="10dp"
+                        android:background="#269FC5E8" />
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -369,7 +429,69 @@
                         android:id="@+id/weatherSpinner"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp" />
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="12dp" />
+
+                    <LinearLayout
+                        android:id="@+id/sunLocationCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_settings_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="10dp">
+
+                        <TextView
+                            android:id="@+id/sunTimesLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Sunrise --:-- · Sunset --:--"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/sunLocationStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Tap to allow location for exact sunrise &amp; sunset"
+                            android:textColor="#9FC5E8"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/liveWeatherCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/bg_settings_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="10dp">
+
+                        <TextView
+                            android:id="@+id/liveWeatherLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Live Weather: Open-Meteo"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/liveWeatherStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Tap to fetch latest conditions"
+                            android:textColor="#9FC5E8"
+                            android:textSize="11sp" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <!-- PAGE 2: ROAD & LAND (one setting per row) -->
@@ -397,8 +519,13 @@
                         android:id="@+id/hillsSpinner"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:layout_marginBottom="12dp" />
+                        android:layout_marginTop="4dp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="10dp"
+                        android:background="#269FC5E8" />
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -417,8 +544,13 @@
                         android:id="@+id/roadSpinner"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:layout_marginBottom="10dp" />
+                        android:layout_marginTop="4dp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="8dp"
+                        android:background="#269FC5E8" />
 
                     <CheckBox
                         android:id="@+id/homesCheck"
@@ -451,12 +583,17 @@
                         android:id="@+id/driveModeCheck"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="8dp"
                         android:checked="false"
                         android:paddingVertical="4dp"
                         android:text="Drive Mode — lock camera low over the road"
                         android:textColor="#EEF4F8"
                         android:textSize="13sp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="10dp"
+                        android:background="#269FC5E8" />
 
                     <TextView
                         android:id="@+id/speedLabel"
@@ -471,9 +608,14 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:layout_marginBottom="12dp"
                         android:max="60"
-                        android:progress="5" />
+                        android:progress="20" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="10dp"
+                        android:background="#269FC5E8" />
 
                     <TextView
                         android:id="@+id/heightLabel"
@@ -610,8 +752,13 @@
                         android:id="@+id/fpsSpinner"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:layout_marginBottom="12dp" />
+                        android:layout_marginTop="4dp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="10dp"
+                        android:background="#269FC5E8" />
 
                     <TextView
                         android:id="@+id/scaleLabel"
@@ -632,9 +779,14 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:layout_marginBottom="12dp"
                         android:max="10"
                         android:progress="5" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="10dp"
+                        android:background="#269FC5E8" />
 
                     <TextView
                         android:id="@+id/drawDistLabel"
@@ -673,7 +825,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="14dp"
                         android:lineSpacingExtra="3dp"
-                        android:text="Coastal Highway Live Wallpaper · v0.1\n\nReal-time procedural Big Sur coastline rendered in OpenGL ES 3.0 with dynamic sky, weather, foliage, and coastal architecture.\n\njoko.interactive@gmail.com"
+                        android:text="Coastra Pro Live Wallpaper · v1.0\n\nReal-time procedural Big Sur coastline rendered in OpenGL ES 3.0 with dynamic sky, weather, foliage, and coastal architecture.\n\njoko.interactive@gmail.com"
                         android:textColor="#D0DCE8"
                         android:textSize="13sp" />
 
@@ -682,18 +834,9 @@
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
                         android:layout_marginBottom="10dp"
+                        android:background="@drawable/bg_button_rounded"
                         android:backgroundTint="#2B3D52"
                         android:text="Pause"
-                        android:textColor="#FFFFFF"
-                        android:textSize="14sp" />
-
-                    <Button
-                        android:id="@+id/setWallpaperBtn"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginBottom="10dp"
-                        android:backgroundTint="#1E6091"
-                        android:text="Set Wallpaper"
                         android:textColor="#FFFFFF"
                         android:textSize="14sp" />
 
@@ -702,6 +845,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
                         android:layout_marginBottom="10dp"
+                        android:background="@drawable/bg_button_rounded"
                         android:backgroundTint="#23374C"
                         android:text="More Joko Apps"
                         android:textColor="#DCEBFF"
@@ -711,6 +855,7 @@
                         android:id="@+id/resetDefaultsBtn"
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
+                        android:background="@drawable/bg_button_rounded"
                         android:backgroundTint="#4A2B33"
                         android:text="Reset Defaults"
                         android:textColor="#FFFFFF"
@@ -730,7 +875,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Big Sur | Loading..."
+                android:text="Coastra Pro Live Wallpaper | -- FPS"
                 android:textColor="#9FC5E8"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -739,12 +884,15 @@
                 android:id="@+id/toggleHudBtn"
                 android:layout_width="wrap_content"
                 android:layout_height="44dp"
-                android:backgroundTint="#2B3D52"
+                android:background="@drawable/bg_button_rounded"
+                android:backgroundTint="#DCE8F4"
                 android:minWidth="0dp"
                 android:paddingHorizontal="18dp"
                 android:text="Hide"
-                android:textColor="#FFFFFF"
-                android:textSize="13sp" />
+                android:textColor="#0E1B2A"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

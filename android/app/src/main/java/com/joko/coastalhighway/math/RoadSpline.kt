@@ -38,10 +38,16 @@ object RoadSpline {
 
     /**
      * Smooth [0..1] factor indicating low-lying sandy beach coves along Z.
+     * Smoother coastal terrain modes produce much more frequent, sweeping sandy beaches.
      */
-    fun evalBeachFactor(z: Float): Float {
+    fun evalBeachFactor(z: Float, steepnessOverride: Float = -1f): Float {
+        val autoSteepness = 0.5f + 0.5f * sin(z * 0.0022f + 0.5f)
+        val effSteepness = if (steepnessOverride >= 0f) steepnessOverride else autoSteepness
         val wave = sin(z * 0.0017f - 0.9f) * 0.5f + 0.5f
-        return smoothstep(0.56f, 0.88f, wave)
+        // Lower threshold on smooth terrain (0.14..0.52 -> ~80% beaches) vs steep cliffs (0.60..0.90 -> ~25% coves)
+        val lo = 0.14f + (0.60f - 0.14f) * effSteepness
+        val hi = 0.52f + (0.90f - 0.52f) * effSteepness
+        return smoothstep(lo, hi, wave)
     }
 
     /**
@@ -63,7 +69,7 @@ object RoadSpline {
      */
     fun evalBridgeFactor(z: Float, varyingRoad: Boolean = false, steepness: Float = -1f): Float {
         if (safeRoads) return 0f
-        val beach = evalBeachFactor(z)
+        val beach = evalBeachFactor(z, steepness)
         val beachMask = 1f - smoothstep(0.05f, 0.55f, beach)
         val inlandMask = if (varyingRoad) 1f - smoothstep(0.02f, 0.28f, evalRoadInlandFactor(z, steepness)) else 1f
         if (beachMask <= 0f || inlandMask <= 0f) return 0f
@@ -115,7 +121,7 @@ object RoadSpline {
             26f +
                 sin(z * 0.006f + 0.7f) * 9f +
                 cos(z * 0.015f + 2.1f) * 4f
-        val beachFactor = evalBeachFactor(z)
+        val beachFactor = evalBeachFactor(z, -1f)
         val beachY = 5.5f + sin(z * 0.012f) * 1.2f
         val y = cliffY + (beachY - cliffY) * beachFactor
 

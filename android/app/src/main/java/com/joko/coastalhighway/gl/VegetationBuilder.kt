@@ -445,7 +445,7 @@ object VegetationBuilder {
             val slope = hypot(gx, gz)
             val normalY = 1f / sqrt(1f + gx * gx + gz * gz)
             if (normalY < 0.68f) continue
-            if (dx > 8f && (y < 7.5f || normalY < 0.84f || RoadSpline.evalBeachFactor(z) > 0.45f)) continue
+            if (dx > 8f && (y < 7.5f || normalY < 0.84f || RoadSpline.evalBeachFactor(z, steepness) > 0.45f)) continue
 
             val fMask = CanopyShellBuilder.evalForestMask(x, z, steepness, includeRoad, y, slope, varyingRoad)
             val cutBankBias = if (includeRoad && dx in -28f..-10f) 0.25f else 0f
@@ -711,7 +711,7 @@ object VegetationBuilder {
         if (spawnGroup) {
             val baseRz = Noise.hash2D(chunkIdx, 1, 9301)
             val baseZ = zStart + baseRz * chunkLength
-            if (RoadSpline.evalBeachFactor(baseZ) <= 0.45f) {
+            if (RoadSpline.evalBeachFactor(baseZ, steepness) <= 0.45f) {
                 val baseSpline = RoadSpline.evalCoastSpline(baseZ)
                 val baseRx = Noise.hash2D(chunkIdx, 2, 9302)
                 val groupX = baseSpline.x + 48f + baseRx * 28f
@@ -745,7 +745,7 @@ object VegetationBuilder {
         for (pIdx in 0 until clusterCount) {
             val rz = Noise.hash2D(chunkIdx, pIdx * 9 + 1, 9401)
             val zCenter = zStart + 10f + rz * (chunkLength - 20f)
-            val beach = RoadSpline.evalBeachFactor(zCenter)
+            val beach = RoadSpline.evalBeachFactor(zCenter, steepness)
             // Keep sandy coves open & clean; cluster boulders densely on rocky headlands
             if (beach > 0.48f) continue
 

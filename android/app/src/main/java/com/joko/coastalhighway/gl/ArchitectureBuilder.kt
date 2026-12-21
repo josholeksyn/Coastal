@@ -717,7 +717,7 @@ object ArchitectureBuilder {
     ): List<BeachPlacement> {
         if (!includeRoad) return emptyList()
         val midZ = zStart + chunkLength * 0.5f
-        if (RoadSpline.evalBeachFactor(midZ) <= 0.48f) return emptyList()
+        if (RoadSpline.evalBeachFactor(midZ, steepness) <= 0.48f) return emptyList()
         if (Noise.hash2D(chunkIdx, 21, 8301) >= 0.42f) return emptyList()
 
         val roadMid = RoadSpline.evalRoadSpline(midZ, varyingRoad, steepness)
@@ -748,7 +748,7 @@ object ArchitectureBuilder {
             if (zCursor + halfW > zStart + chunkLength - 4f) break
             prevHalfW = halfW
 
-            if (RoadSpline.evalBeachFactor(zCursor) < 0.44f) continue
+            if (RoadSpline.evalBeachFactor(zCursor, steepness) < 0.44f) continue
 
             val frame = RoadSpline.evalRoadSplineFrame(zCursor, varyingRoad, steepness)
             val shoreX = findShoreX(zCursor, frame.x, steepness, includeRoad, varyingRoad)

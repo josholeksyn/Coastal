@@ -25,6 +25,7 @@ data class AtmospherePreset(
     val stormAmount: Float,
     val sunFocusWeight: Float,
     val snowIntensity: Float = 0f,
+    val sunOrbVis: Float = 1f,
 )
 
 object AtmosphereModel {
@@ -221,6 +222,12 @@ object AtmosphereModel {
         val isMorning = hour in 3.0f..11.0f
         val isEvening = hour in 14.0f..22.0f
         val eventOverWater = sunOverWater == 0 || (sunOverWater == 1 && isMorning) || (sunOverWater == 2 && isEvening)
+        // Smoothly hide the solar disc/corona in the sky when the user turned off that event (keeps warm sky lighting)
+        val sunOrbVis = when (sunOverWater) {
+            1 -> smoothstep(-0.15f, 0.15f, sunHoriz)
+            2 -> smoothstep(-0.15f, 0.15f, -sunHoriz)
+            else -> 1f
+        }
         val horizonBand = smoothstep(-0.12f, -0.01f, sunElev) * (1f - smoothstep(0.04f, 0.16f, sunElev))
         val sunFocusWeight = if (eventOverWater) horizonBand else 0f
 
@@ -319,6 +326,7 @@ object AtmosphereModel {
             stormAmount = stormAmount,
             sunFocusWeight = sunFocusWeight,
             snowIntensity = snowT,
+            sunOrbVis = sunOrbVis,
         )
     }
 

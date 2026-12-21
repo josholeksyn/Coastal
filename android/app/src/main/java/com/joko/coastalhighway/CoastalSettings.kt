@@ -25,42 +25,48 @@ object CoastalSettings {
     const val KEY_PERF_PRESET = "perf_preset"
 
     // 4-tick overall Performance & Quality presets: 0 = Performance, 1 = Balanced, 2 = High, 3 = Quality
+    // Uncapped FPS is intentionally only available when selected manually in the FPS dropdown.
     data class PerfPreset(val label: String, val fpsIndex: Int, val renderScalePct: Int, val drawChunks: Int)
     val PERF_PRESETS = listOf(
         PerfPreset("Performance", fpsIndex = 0, renderScalePct = 60, drawChunks = 10), // 30 FPS, 60%, 1200m
         PerfPreset("Balanced", fpsIndex = 1, renderScalePct = 70, drawChunks = 13),    // 45 FPS, 70%, 1560m
-        PerfPreset("High", fpsIndex = 2, renderScalePct = 80, drawChunks = 15),        // 60 FPS, 80%, 1800m
-        PerfPreset("Quality", fpsIndex = 3, renderScalePct = 100, drawChunks = 18),    // Uncapped, 100%, 2160m
+        PerfPreset("High", fpsIndex = 1, renderScalePct = 85, drawChunks = 15),        // 45 FPS, 85%, 1800m
+        PerfPreset("Quality", fpsIndex = 2, renderScalePct = 100, drawChunks = 18),    // 60 FPS, 100%, 2160m
     )
 
+    const val DEFAULT_SPEED = 20
     const val MIN_DRAW_CHUNKS = 8
     const val MAX_DRAW_CHUNKS = 18
-    const val DEFAULT_DRAW_CHUNKS = 14
+    const val DEFAULT_DRAW_CHUNKS = 13 // Balanced default: 1560m
+    const val DEFAULT_RENDER_SCALE_PCT = 70 // Balanced default: 70%
+    const val DEFAULT_FPS_INDEX = 1 // Balanced default: 45 FPS
 
     const val SUN_BOTH = 0
     const val SUN_SUNRISE = 1
     const val SUN_SUNSET = 2
-    val SUN_LABELS = listOf("Sun: Both", "Sun: Sunrise", "Sun: Sunset")
+    val SUN_LABELS = listOf("Both", "Sunrise", "Sunset")
 
     const val ROAD_ALWAYS = 0
     const val ROAD_VARYING = 1
     const val ROAD_OFF = 2
-    val ROAD_LABELS = listOf("Road: Always", "Road: Varying", "Road: Off")
+    val ROAD_LABELS = listOf("Always", "Auto (Varying)", "Off")
 
     const val TIME_MODE_DEVICE = 0
     const val TIME_MODE_CYCLE = 1
     const val TIME_MODE_MANUAL = 2
     val TIME_MODE_LABELS = listOf("Device Clock", "24h Cycle", "Manual")
 
-    const val WEATHER_AUTO = 0
-    const val WEATHER_CLEAR = 1
-    const val WEATHER_PARTLY_CLOUDY = 2
-    const val WEATHER_OVERCAST = 3
-    const val WEATHER_FOGGY = 4
-    const val WEATHER_STORMY = 5
-    const val WEATHER_LIGHT_SNOW = 6
-    const val WEATHER_HEAVY_SNOW = 7
+    const val WEATHER_LIVE = 0
+    const val WEATHER_AUTO = 1
+    const val WEATHER_CLEAR = 2
+    const val WEATHER_PARTLY_CLOUDY = 3
+    const val WEATHER_OVERCAST = 4
+    const val WEATHER_FOGGY = 5
+    const val WEATHER_STORMY = 6
+    const val WEATHER_LIGHT_SNOW = 7
+    const val WEATHER_HEAVY_SNOW = 8
     val WEATHER_LABELS = listOf(
+        "Live Weather",
         "Auto (Varying)",
         "Clear",
         "Partly Cloudy",
@@ -81,17 +87,24 @@ object CoastalSettings {
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun applyTo(context: Context, renderer: CoastalRenderer, defaultFpsIndex: Int = 2) {
+    fun defaultWeatherMode(context: Context): Int =
+        if (com.joko.coastalhighway.location.LocationHelper.hasCoarseLocationPermission(context)) {
+            WEATHER_LIVE
+        } else {
+            WEATHER_AUTO
+        }
+
+    fun applyTo(context: Context, renderer: CoastalRenderer, defaultFpsIndex: Int = DEFAULT_FPS_INDEX) {
         val p = prefs(context)
         val hillsIdx = p.getInt(KEY_HILLS, 0).coerceIn(0, HILLS_VALUES.lastIndex)
         val fpsIdx = p.getInt(KEY_FPS_CAP, defaultFpsIndex).coerceIn(0, FPS_VALUES.lastIndex)
         renderer.timeMode = p.getInt(KEY_TIME_MODE, TIME_MODE_DEVICE).coerceIn(0, 2)
         renderer.timeOfDayHours = p.getFloat(KEY_TIME_HOURS, 12f)
-        renderer.weatherMode = p.getInt(KEY_WEATHER_MODE, WEATHER_AUTO).coerceIn(0, WEATHER_LABELS.lastIndex)
+        renderer.weatherMode = p.getInt(KEY_WEATHER_MODE, defaultWeatherMode(context)).coerceIn(0, WEATHER_LABELS.lastIndex)
         renderer.steepness = HILLS_VALUES[hillsIdx]
-        renderer.speed = p.getInt(KEY_SPEED, 5).toFloat()
+        renderer.speed = p.getInt(KEY_SPEED, DEFAULT_SPEED).toFloat()
         renderer.heightOffset = p.getInt(KEY_HEIGHT, 90).toFloat()
-        renderer.autoHeight = p.getBoolean(KEY_AUTO_HEIGHT, false)
+        renderer.autoHeight = p.getBoolean(KEY_AUTO_HEIGHT, true)
         val driveMode = p.getBoolean(KEY_DRIVE_MODE, false)
         renderer.driveMode = driveMode
         renderer.safeRoads = p.getBoolean(KEY_SAFE_ROADS, false)
@@ -99,7 +112,7 @@ object CoastalSettings {
         val rawRoadMode = p.getInt(KEY_ROAD_MODE, ROAD_VARYING).coerceIn(0, 2)
         renderer.roadMode = if (driveMode && rawRoadMode == ROAD_OFF) ROAD_ALWAYS else rawRoadMode
         renderer.sunOverWater = p.getInt(KEY_SUN_OVER_WATER, SUN_BOTH).coerceIn(0, 2)
-        renderer.renderScale = p.getInt(KEY_RENDER_SCALE, 75).coerceIn(50, 100) / 100f
+        renderer.renderScale = p.getInt(KEY_RENDER_SCALE, DEFAULT_RENDER_SCALE_PCT).coerceIn(50, 100) / 100f
         renderer.drawChunks = p.getInt(KEY_DRAW_CHUNKS, DEFAULT_DRAW_CHUNKS).coerceIn(MIN_DRAW_CHUNKS, MAX_DRAW_CHUNKS)
         renderer.targetFps = FPS_VALUES[fpsIdx]
     }

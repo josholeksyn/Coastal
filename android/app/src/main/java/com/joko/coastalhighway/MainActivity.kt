@@ -23,9 +23,22 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.joko.coastalhighway.gl.CoastalRenderer
 import java.util.Locale
 
-class MainActivity : AppCompatActivity() {
+open class MainActivity : AppCompatActivity() {
+
+    protected open fun isLaunchedFromPicker(): Boolean = false
+
+    companion object {
+        const val EXTRA_PROMPT_LOCATION = "extra_prompt_location"
+        private const val REQ_LOCATION = 1001
+    }
 
     private lateinit var rootContainer: View
+    private lateinit var weatherSpinner: Spinner
+    private lateinit var sunTimesLabel: TextView
+    private lateinit var sunLocationStatus: TextView
+    private lateinit var liveWeatherLabel: TextView
+    private lateinit var liveWeatherStatus: TextView
+    private lateinit var locationPromptBanner: View
     private lateinit var wallpaperWarningBanner: TextView
     private lateinit var controlsScroll: android.widget.ScrollView
     private lateinit var subpageHeader: View
@@ -38,7 +51,6 @@ class MainActivity : AppCompatActivity() {
     private var currentSubpage: View? = null
     private lateinit var statsText: TextView
     private lateinit var pauseBtn: Button
-    private lateinit var setWallpaperBtn: Button
     private lateinit var glView: GLSurfaceView
     private lateinit var renderer: CoastalRenderer
     private var updatingTimeFromRenderer = false
@@ -54,6 +66,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun syncWallpaperMode() {
         val active = isLiveWallpaperActive()
+        val fromPicker = isLaunchedFromPicker()
         if (active) {
             if (glResumed) {
                 glView.onPause()
@@ -62,19 +75,17 @@ class MainActivity : AppCompatActivity() {
             glView.visibility = View.GONE
             rootContainer.setBackgroundColor(android.graphics.Color.TRANSPARENT)
             wallpaperWarningBanner.visibility = View.GONE
-            setWallpaperBtn.visibility = View.GONE
             pauseBtn.visibility = View.GONE
-            statsText.text = "Live Wallpaper Active"
+            statsText.text = "Coastra Pro Live Wallpaper"
         } else {
             rootContainer.setBackgroundColor(0xFF0B1622.toInt())
-            wallpaperWarningBanner.visibility = View.VISIBLE
+            wallpaperWarningBanner.visibility = if (fromPicker) View.GONE else View.VISIBLE
             glView.visibility = View.VISIBLE
             renderer.resetFrameTimer()
             if (!glResumed) {
                 glView.onResume()
                 glResumed = true
             }
-            setWallpaperBtn.visibility = View.VISIBLE
             pauseBtn.visibility = View.VISIBLE
         }
     }
@@ -99,6 +110,9 @@ class MainActivity : AppCompatActivity() {
 
         val prefs = CoastalSettings.prefs(this)
         rootContainer = findViewById(R.id.rootContainer)
+        locationPromptBanner = findViewById(R.id.locationPromptBanner)
+        val locationPromptText = findViewById<View>(R.id.locationPromptText)
+        val locationPromptDismiss = findViewById<View>(R.id.locationPromptDismiss)
         wallpaperWarningBanner = findViewById(R.id.wallpaperWarningBanner)
         controlsScroll = findViewById(R.id.controlsScroll)
         subpageHeader = findViewById(R.id.subpageHeader)
@@ -151,7 +165,13 @@ class MainActivity : AppCompatActivity() {
         val sunSpinner = findViewById<Spinner>(R.id.sunSpinner)
         val timeLabel = findViewById<TextView>(R.id.timeLabel)
         val timeSeek = findViewById<SeekBar>(R.id.timeSeek)
-        val weatherSpinner = findViewById<Spinner>(R.id.weatherSpinner)
+        weatherSpinner = findViewById<Spinner>(R.id.weatherSpinner)
+        val sunLocationCard = findViewById<View>(R.id.sunLocationCard)
+        sunTimesLabel = findViewById(R.id.sunTimesLabel)
+        sunLocationStatus = findViewById(R.id.sunLocationStatus)
+        val liveWeatherCard = findViewById<View>(R.id.liveWeatherCard)
+        liveWeatherLabel = findViewById(R.id.liveWeatherLabel)
+        liveWeatherStatus = findViewById(R.id.liveWeatherStatus)
         val homesCheck = findViewById<CheckBox>(R.id.homesCheck)
         val hillsSpinner = findViewById<Spinner>(R.id.hillsSpinner)
         val roadSpinner = findViewById<Spinner>(R.id.roadSpinner)
@@ -172,7 +192,6 @@ class MainActivity : AppCompatActivity() {
         val resetDefaultsBtn = findViewById<Button>(R.id.resetDefaultsBtn)
         val moreJokoBtn = findViewById<Button>(R.id.moreJokoBtn)
         pauseBtn = findViewById(R.id.pauseBtn)
-        setWallpaperBtn = findViewById(R.id.setWallpaperBtn)
 
         // Measure home page cleanly; cap sub-page height at ~58% so the coastline stays framed above
         val maxScrollH = (resources.displayMetrics.heightPixels * 0.58f).toInt().coerceAtLeast(360)
@@ -188,9 +207,9 @@ class MainActivity : AppCompatActivity() {
         glView = findViewById(R.id.glSurfaceView)
         glView.setEGLContextClientVersion(3)
         glView.setEGLConfigChooser(8, 8, 8, 8, 24, 0)
-        renderer = CoastalRenderer(applicationContext) { fps, worldZ, chunks, hour, height ->
+        renderer = CoastalRenderer(applicationContext) { fps, _, _, hour, height ->
             runOnUiThread {
-                statsText.text = "$fps FPS | Z: ${worldZ}m | Chunks: $chunks"
+                statsText.text = "Coastra Pro Live Wallpaper | $fps FPS"
                 if (renderer.timeMode != CoastalSettings.TIME_MODE_MANUAL) {
                     updatingTimeFromRenderer = true
                     timeLabel.text = "Time ${formatHour(hour)}"
@@ -206,7 +225,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        CoastalSettings.applyTo(this, renderer, defaultFpsIndex = 2) // 60 FPS default in preview
+        CoastalSettings.applyTo(this, renderer, defaultFpsIndex = CoastalSettings.DEFAULT_FPS_INDEX) // Balanced (45 FPS) default
         glView.setRenderer(renderer)
         glView.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
 
@@ -289,11 +308,19 @@ class MainActivity : AppCompatActivity() {
             android.R.layout.simple_spinner_dropdown_item,
             CoastalSettings.WEATHER_LABELS,
         )
-        weatherSpinner.setSelection(prefs.getInt(CoastalSettings.KEY_WEATHER_MODE, CoastalSettings.WEATHER_AUTO).coerceIn(0, CoastalSettings.WEATHER_LABELS.lastIndex))
+        weatherSpinner.setSelection(
+            prefs.getInt(CoastalSettings.KEY_WEATHER_MODE, CoastalSettings.defaultWeatherMode(this))
+                .coerceIn(0, CoastalSettings.WEATHER_LABELS.lastIndex)
+        )
         weatherSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 renderer.weatherMode = pos
                 prefs.edit().putInt(CoastalSettings.KEY_WEATHER_MODE, pos).apply()
+                if (pos == CoastalSettings.WEATHER_LIVE) {
+                    refreshLiveWeatherCard(force = false)
+                } else {
+                    refreshLiveWeatherCard(force = false)
+                }
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
@@ -334,7 +361,7 @@ class MainActivity : AppCompatActivity() {
             android.R.layout.simple_spinner_dropdown_item,
             CoastalSettings.FPS_LABELS,
         )
-        fpsSpinner.setSelection(prefs.getInt(CoastalSettings.KEY_FPS_CAP, 2).coerceIn(0, CoastalSettings.FPS_VALUES.lastIndex))
+        fpsSpinner.setSelection(prefs.getInt(CoastalSettings.KEY_FPS_CAP, CoastalSettings.DEFAULT_FPS_INDEX).coerceIn(0, CoastalSettings.FPS_VALUES.lastIndex))
         fpsSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 renderer.targetFps = CoastalSettings.FPS_VALUES[pos]
@@ -344,7 +371,7 @@ class MainActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
-        val initSpeed = prefs.getInt(CoastalSettings.KEY_SPEED, 5).coerceIn(0, 60)
+        val initSpeed = prefs.getInt(CoastalSettings.KEY_SPEED, CoastalSettings.DEFAULT_SPEED).coerceIn(0, 60)
         speedSeek.progress = initSpeed
         speedLabel.text = "Speed: $initSpeed"
         speedSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -377,7 +404,7 @@ class MainActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
 
-        autoHeightCheck.isChecked = prefs.getBoolean(CoastalSettings.KEY_AUTO_HEIGHT, false)
+        autoHeightCheck.isChecked = prefs.getBoolean(CoastalSettings.KEY_AUTO_HEIGHT, true)
         autoHeightCheck.setOnCheckedChangeListener { _, isChecked ->
             renderer.autoHeight = isChecked
             prefs.edit().putBoolean(CoastalSettings.KEY_AUTO_HEIGHT, isChecked).apply()
@@ -419,7 +446,7 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putBoolean(CoastalSettings.KEY_INCLUDE_HOUSES, isChecked).apply()
         }
 
-        val initScalePct = prefs.getInt(CoastalSettings.KEY_RENDER_SCALE, 75).coerceIn(50, 100)
+        val initScalePct = prefs.getInt(CoastalSettings.KEY_RENDER_SCALE, CoastalSettings.DEFAULT_RENDER_SCALE_PCT).coerceIn(50, 100)
         scaleSeek.progress = ((initScalePct - 50) / 5).coerceIn(0, 10)
         scaleLabel.text = "Size: $initScalePct%"
         scaleSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -529,16 +556,15 @@ class MainActivity : AppCompatActivity() {
                 startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
             }
         }
-        setWallpaperBtn.setOnClickListener { launchWallpaperPicker() }
         wallpaperWarningBanner.setOnClickListener { launchWallpaperPicker() }
 
         resetDefaultsBtn.setOnClickListener {
             android.app.AlertDialog.Builder(this)
                 .setTitle("Reset Defaults")
-                .setMessage("Reset all Coastal Highway settings back to their default values?")
+                .setMessage("Reset all Coastra Pro Live Wallpaper settings back to their default values?")
                 .setPositiveButton("Reset") { _, _ ->
                     CoastalSettings.resetDefaults(this)
-                    CoastalSettings.applyTo(this, renderer, defaultFpsIndex = 2)
+                    CoastalSettings.applyTo(this, renderer, defaultFpsIndex = CoastalSettings.DEFAULT_FPS_INDEX)
                     recreate()
                 }
                 .setNegativeButton("Cancel", null)
@@ -556,18 +582,126 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Exception) {
             }
         }
+
+        locationPromptText.setOnClickListener {
+            requestCoarseLocationPermission()
+        }
+        locationPromptDismiss.setOnClickListener {
+            CoastalSettings.prefs(this).edit().putBoolean("location_banner_dismissed", true).apply()
+            syncLocationPromptBanner()
+        }
+        syncLocationPromptBanner()
+
+        sunLocationCard.setOnClickListener {
+            requestCoarseLocationPermission()
+        }
+        liveWeatherCard.setOnClickListener {
+            refreshLiveWeatherCard(force = true)
+        }
+        refreshSunTimesCard()
+        refreshLiveWeatherCard(force = false)
+
+        if (intent?.getBooleanExtra(EXTRA_PROMPT_LOCATION, false) == true) {
+            showPage(pageSkyWeather, "SKY & WEATHER")
+            requestCoarseLocationPermission()
+        }
+    }
+
+    private fun syncLocationPromptBanner() {
+        val hasLoc = com.joko.coastalhighway.location.LocationHelper.hasCoarseLocationPermission(this)
+        val dismissed = CoastalSettings.prefs(this).getBoolean("location_banner_dismissed", false)
+        locationPromptBanner.visibility = if (!hasLoc && !dismissed) View.VISIBLE else View.GONE
+    }
+
+    private fun requestCoarseLocationPermission() {
+        if (com.joko.coastalhighway.location.LocationHelper.hasCoarseLocationPermission(this)) {
+            refreshSunTimesCard()
+            syncLocationPromptBanner()
+            return
+        }
+        androidx.core.app.ActivityCompat.requestPermissions(
+            this,
+            arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION),
+            REQ_LOCATION,
+        )
+    }
+
+    private fun refreshSunTimesCard() {
+        val coords = com.joko.coastalhighway.location.LocationHelper.getBestCoords(this)
+        val sun = com.joko.coastalhighway.math.SolarCalculator.calculate(coords.latitude, coords.longitude)
+        sunTimesLabel.text = "Sunrise ${formatHour(sun.sunriseHour)} · Sunset ${formatHour(sun.sunsetHour)}"
+        sunLocationStatus.text = if (coords.isRealLocation) {
+            "Using device coarse location"
+        } else {
+            "Timezone estimate — tap to allow location"
+        }
+    }
+
+    private fun refreshLiveWeatherCard(force: Boolean) {
+        if (force || renderer.weatherMode == CoastalSettings.WEATHER_LIVE) {
+            liveWeatherStatus.text = "Refreshing from Open-Meteo…"
+            com.joko.coastalhighway.weather.OpenMeteoWeatherManager.refreshIfNeeded(this, force = force) {
+                runOnUiThread { updateLiveWeatherUi() }
+            }
+        }
+        updateLiveWeatherUi()
+    }
+
+    private fun updateLiveWeatherUi() {
+        val st = com.joko.coastalhighway.weather.OpenMeteoWeatherManager.getStatus(this)
+        val tempStr = st.tempC?.let {
+            val f = (it * 9f / 5f + 32f).toInt()
+            " · ${f}°F"
+        } ?: ""
+        liveWeatherLabel.text = "Open-Meteo: ${st.label}$tempStr"
+        liveWeatherStatus.text = when {
+            st.isFetching -> "Fetching latest conditions…"
+            st.lastError != null -> "Error: ${st.lastError} — tap to retry"
+            st.updatedMs > 0L -> {
+                val mins = ((System.currentTimeMillis() - st.updatedMs) / 60_000L).coerceAtLeast(0L)
+                val age = if (mins == 0L) "just now" else "${mins}m ago"
+                "Updated $age · tap to refresh"
+            }
+            else -> "Tap to fetch latest conditions"
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_LOCATION) {
+            if (com.joko.coastalhighway.location.LocationHelper.hasCoarseLocationPermission(this)) {
+                // Automatically switch to Live Weather once location permission is granted
+                renderer.weatherMode = CoastalSettings.WEATHER_LIVE
+                CoastalSettings.prefs(this).edit()
+                    .putInt(CoastalSettings.KEY_WEATHER_MODE, CoastalSettings.WEATHER_LIVE)
+                    .apply()
+                weatherSpinner.setSelection(CoastalSettings.WEATHER_LIVE)
+                refreshLiveWeatherCard(force = true)
+            }
+            refreshSunTimesCard()
+            syncLocationPromptBanner()
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        CoastalWallpaperService.statsListener = { fps, worldZ, chunks, _, _ ->
+        CoastalWallpaperService.statsListener = { fps, _, _, _, _ ->
             runOnUiThread {
                 if (isLiveWallpaperActive()) {
-                    statsText.text = "$fps FPS | Z: ${worldZ}m | Chunks: $chunks (Live)"
+                    statsText.text = "Coastra Pro Live Wallpaper | $fps FPS"
                 }
             }
         }
         syncWallpaperMode()
+        syncLocationPromptBanner()
+        refreshSunTimesCard()
+        if (com.joko.coastalhighway.location.LocationHelper.hasCoarseLocationPermission(this) &&
+            !CoastalSettings.prefs(this).contains(CoastalSettings.KEY_WEATHER_MODE)
+        ) {
+            renderer.weatherMode = CoastalSettings.WEATHER_LIVE
+            weatherSpinner.setSelection(CoastalSettings.WEATHER_LIVE)
+            refreshLiveWeatherCard(force = true)
+        }
     }
 
     override fun onPause() {

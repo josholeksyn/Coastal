@@ -30,7 +30,7 @@ object CoastalTerrain {
         varyingRoad: Boolean = false,
     ): Float {
         val spline = RoadSpline.evalCoastSpline(z)
-        val beachFactor = RoadSpline.evalBeachFactor(z)
+        val beachFactor = RoadSpline.evalBeachFactor(z, steepnessOverride)
         val bridgeFactor = if (includeRoad) RoadSpline.evalBridgeFactor(z, varyingRoad, steepnessOverride) else 0f
         val dxRaw = x - spline.x
         // Organic curved sea-cove recess beneath bridge spans (avoids straight knife-edge headland cuts)

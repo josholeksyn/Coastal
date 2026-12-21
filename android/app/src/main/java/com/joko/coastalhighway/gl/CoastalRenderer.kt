@@ -37,9 +37,9 @@ class CoastalRenderer(
     @Volatile var timeMode: Int = CoastalSettings.TIME_MODE_DEVICE
     @Volatile var timeOfDayHours: Float = 12f
     @Volatile var weatherMode: Int = CoastalSettings.WEATHER_AUTO
-    @Volatile var speed: Float = 5f
+    @Volatile var speed: Float = 20f
     @Volatile var heightOffset: Float = 90f
-    @Volatile var autoHeight: Boolean = false
+    @Volatile var autoHeight: Boolean = true
     @Volatile var steepness: Float = -1f
         set(value) {
             if (field != value) {
@@ -55,7 +55,7 @@ class CoastalRenderer(
             }
         }
     @Volatile var sunOverWater: Int = CoastalSettings.SUN_BOTH
-    @Volatile var renderScale: Float = 0.75f
+    @Volatile var renderScale: Float = 0.70f
     @Volatile var drawChunks: Int = CoastalSettings.DEFAULT_DRAW_CHUNKS
     @Volatile var driveMode: Boolean = false
         set(value) {
@@ -84,7 +84,7 @@ class CoastalRenderer(
     private val varyingRoad: Boolean get() = roadMode == CoastalSettings.ROAD_VARYING
     @Volatile var isPaused: Boolean = false
     @Volatile var parallaxInput: Float = 0f
-    @Volatile var targetFps: Int = 60 // 0 = uncapped, 30 or 60 = paced
+    @Volatile var targetFps: Int = 45 // 0 = uncapped, 30, 45, or 60 = paced
     @Volatile var externalPacing: Boolean = false // true when Choreographer drives RENDERMODE_WHEN_DIRTY
 
     @Volatile private var needsRebuild = false
@@ -93,12 +93,34 @@ class CoastalRenderer(
         lastFrameNanos = 0L
     }
 
+    private var cachedSunDay = -1
+    private var cachedSunHasReal = false
+    private var cachedSunTimes = com.joko.coastalhighway.math.SolarCalculator.SunTimes(6f, 18f)
+
+    private fun refreshSunTimesIfNeeded(nowMs: Long) {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = nowMs }
+        val day = cal.get(java.util.Calendar.DAY_OF_YEAR)
+        val hasPerm = com.joko.coastalhighway.location.LocationHelper.hasCoarseLocationPermission(appContext)
+        if (day != cachedSunDay || hasPerm != cachedSunHasReal) {
+            val coords = com.joko.coastalhighway.location.LocationHelper.getBestCoords(appContext)
+            cachedSunTimes = com.joko.coastalhighway.math.SolarCalculator.calculate(
+                coords.latitude,
+                coords.longitude,
+                calendar = cal,
+            )
+            cachedSunDay = day
+            cachedSunHasReal = hasPerm
+        }
+    }
+
     private var worldZ = kotlin.random.Random.nextInt(0, 200) * 120f
     private var originZ = floor(worldZ / 600f) * 600f
     private var simTime = kotlin.random.Random.nextFloat() * 180f
+    private var weatherTime = 0f // Starts at 0 so Auto (Varying) always opens with clear skies
     private var parallaxSmooth = 0f
     private var sunPanSmooth = 0f
     private var snowIntensitySmooth = 0f
+    private var effectiveDrawDistSmooth = 0f
     private var lastFrameNanos = 0L
 
     private var fpsAcc = 0f
@@ -131,6 +153,7 @@ class CoastalRenderer(
         val uStormAmount = GLES30.glGetUniformLocation(prog, "uStormAmount")
         val uCameraWorldPos = GLES30.glGetUniformLocation(prog, "uCameraWorldPos")
         val uSunDir = GLES30.glGetUniformLocation(prog, "uSunDir")
+        val uSunOrbVis = GLES30.glGetUniformLocation(prog, "uSunOrbVis")
         val uSkySunDir = GLES30.glGetUniformLocation(prog, "uSkySunDir")
         val uTimeOfDay = GLES30.glGetUniformLocation(prog, "uTimeOfDay")
         val uSunColor = GLES30.glGetUniformLocation(prog, "uSunColor")
@@ -143,6 +166,7 @@ class CoastalRenderer(
         val uWaterShallow = GLES30.glGetUniformLocation(prog, "uWaterShallow")
         val uWaterDeep = GLES30.glGetUniformLocation(prog, "uWaterDeep")
         val uIncludeRoad = GLES30.glGetUniformLocation(prog, "uIncludeRoad")
+        val uSteepness = GLES30.glGetUniformLocation(prog, "uSteepness")
         val uShadowMatrix = GLES30.glGetUniformLocation(prog, "uShadowMatrix")
         val uShadowStrength = GLES30.glGetUniformLocation(prog, "uShadowStrength")
         val uSnowMode = GLES30.glGetUniformLocation(prog, "uSnowMode")
@@ -473,6 +497,7 @@ class CoastalRenderer(
 
         if (!isPaused) {
             simTime += dt
+            weatherTime += dt
             val effectiveSpeed = if (driveMode) 11f else speed
             worldZ += effectiveSpeed * dt
             if (timeMode == CoastalSettings.TIME_MODE_CYCLE) {
@@ -484,13 +509,24 @@ class CoastalRenderer(
         }
         if (timeMode == CoastalSettings.TIME_MODE_DEVICE) {
             val nowMs = System.currentTimeMillis()
+            refreshSunTimesIfNeeded(nowMs)
             val localMs = nowMs + TimeZone.getDefault().getOffset(nowMs)
             val msInDay = ((localMs % 86_400_000L) + 86_400_000L) % 86_400_000L
-            timeOfDayHours = msInDay / 3_600_000f
+            val realClockHour = msInDay / 3_600_000f
+            timeOfDayHours = com.joko.coastalhighway.math.SolarCalculator.mapClockHourToSolarHour(
+                realClockHour,
+                cachedSunTimes,
+            )
         }
         parallaxSmooth += (parallaxInput - parallaxSmooth) * min(1f, dt * 5f)
 
-        val snowMode = when (weatherMode) {
+        val effectiveWeatherMode = if (weatherMode == CoastalSettings.WEATHER_LIVE) {
+            com.joko.coastalhighway.weather.OpenMeteoWeatherManager.refreshIfNeeded(appContext)
+            com.joko.coastalhighway.weather.OpenMeteoWeatherManager.getCachedWeatherMode(appContext)
+        } else {
+            weatherMode
+        }
+        val snowMode = when (effectiveWeatherMode) {
             CoastalSettings.WEATHER_LIGHT_SNOW -> 1
             CoastalSettings.WEATHER_HEAVY_SNOW -> 2
             else -> 0
@@ -502,7 +538,7 @@ class CoastalRenderer(
         }
         snowIntensitySmooth += (targetSnow - snowIntensitySmooth) * min(1f, dt * 2.5f)
 
-        val (rawCover, stormAmount, fogAmount) = when (weatherMode) {
+        val (rawCover, stormAmount, fogAmount) = when (effectiveWeatherMode) {
             CoastalSettings.WEATHER_CLEAR -> Triple(0.16f, 0f, 0f)
             CoastalSettings.WEATHER_PARTLY_CLOUDY -> Triple(0.48f, 0f, 0f)
             CoastalSettings.WEATHER_OVERCAST -> Triple(0.84f, 0.10f, 0.15f)
@@ -511,11 +547,11 @@ class CoastalRenderer(
             CoastalSettings.WEATHER_LIGHT_SNOW -> Triple(0.96f, 0f, 0.08f)
             CoastalSettings.WEATHER_HEAVY_SNOW -> Triple(1.0f, 0f, 0.28f)
             else -> {
-                // Auto (Varying): standard coastal weather only (Clear -> Partly Cloudy -> Fog -> Overcast -> Stormy)
-                val phase = 0.5f - 0.5f * kotlin.math.cos(simTime * 0.045f + 1.35f)
+                // Auto (Varying): starts clear (weatherTime = 0 -> phase = 0) and cycles Clear -> Partly Cloudy -> Fog -> Overcast -> Stormy
+                val phase = 0.5f - 0.5f * kotlin.math.cos(weatherTime * 0.045f)
                 val cover = 0.16f + phase * 0.78f
                 val storm = ((phase - 0.74f) / 0.26f).coerceIn(0f, 1f)
-                val fogWave = kotlin.math.max(0f, sin(simTime * 0.031f - 0.8f))
+                val fogWave = kotlin.math.max(0f, sin(weatherTime * 0.031f - 1.2f))
                 val fog = ((fogWave - 0.58f) / 0.42f).coerceIn(0f, 1f) * (1f - storm * 0.7f)
                 Triple(cover, storm, fog)
             }
@@ -525,7 +561,8 @@ class CoastalRenderer(
 
         updateChunksAsync()
 
-        val panRate = if (isPaused) 1f else min(1f, dt * 0.65f)
+        val panSpeed = if (timeMode == CoastalSettings.TIME_MODE_CYCLE) 2.2f else 0.65f
+        val panRate = if (isPaused) 1f else min(1f, dt * panSpeed)
         sunPanSmooth += (p.sunFocusWeight - sunPanSmooth) * panRate
 
         val camWorldX: Float
@@ -588,11 +625,26 @@ class CoastalRenderer(
         Matrix.translateM(modelMat, 0, 0f, 0f, -originZ)
         val currentIdx = floor(worldZ / chunkLength).toInt()
 
-        // 0. Lightweight 1024x1024 directional shadow depth pass (skipped at night)
-        val shadowStrength = if (shadowFbo == 0 || p.nightAmount > 0.85f || p.lightDir[1] < 0.04f) {
+        // Smoothly expand horizon mist as initial chunks finish loading so generation never pops in
+        val maxChunks = drawChunks.coerceIn(CoastalSettings.MIN_DRAW_CHUNKS, CoastalSettings.MAX_DRAW_CHUNKS)
+        var contiguousAhead = 0
+        while (contiguousAhead <= maxChunks && activeChunks.containsKey(currentIdx + contiguousAhead)) {
+            contiguousAhead++
+        }
+        val configuredDrawDist = maxChunks * chunkLength
+        val loadedDrawDist = kotlin.math.min(configuredDrawDist, kotlin.math.max(1.8f, contiguousAhead - 0.15f) * chunkLength)
+        effectiveDrawDistSmooth = if (effectiveDrawDistSmooth <= 0f || loadedDrawDist < effectiveDrawDistSmooth) {
+            loadedDrawDist
+        } else {
+            effectiveDrawDistSmooth + (loadedDrawDist - effectiveDrawDistSmooth) * min(1f, dt * 4.5f)
+        }
+
+        // 0. Lightweight 1024x1024 directional shadow depth pass (skipped at night & softly faded at low sun)
+        val lowSunFade = ((p.lightDir[1] - 0.12f) / 0.28f).coerceIn(0f, 1f)
+        val shadowStrength = if (shadowFbo == 0 || p.nightAmount > 0.85f || lowSunFade <= 0.01f) {
             0f
         } else {
-            ((1f - p.stormAmount * 0.85f) * (1f - p.nightAmount)).coerceIn(0f, 1f)
+            ((1f - p.stormAmount * 0.85f) * (1f - p.nightAmount) * lowSunFade).coerceIn(0f, 1f)
         }
         if (shadowStrength > 0.01f) {
             val snap = 440f / shadowSize.toFloat()
@@ -676,6 +728,7 @@ class CoastalRenderer(
         GLES30.glUniformMatrix4fv(terrainU.uViewProj, 1, false, viewProjMat, 0)
         GLES30.glUniform3f(terrainU.uWorldOffset, 0f, 0f, originZ)
         GLES30.glUniform1f(terrainU.uIncludeRoad, if (includeRoad) 1f else 0f)
+        if (terrainU.uSteepness >= 0) GLES30.glUniform1f(terrainU.uSteepness, steepness)
         GLES30.glUniformMatrix4fv(terrainU.uShadowMatrix, 1, false, shadowViewProjMat, 0)
         GLES30.glUniform1f(terrainU.uShadowStrength, shadowStrength)
         val curGen = generationId.get()
@@ -1115,6 +1168,7 @@ class CoastalRenderer(
         GLES30.glUniform1f(u.uStormAmount, p.stormAmount)
         GLES30.glUniform3f(u.uCameraWorldPos, cx, cy, cz)
         GLES30.glUniform3fv(u.uSunDir, 1, dir, 0)
+        if (u.uSunOrbVis >= 0) GLES30.glUniform1f(u.uSunOrbVis, p.sunOrbVis)
         if (u.uSkySunDir >= 0) GLES30.glUniform3fv(u.uSkySunDir, 1, p.sunDir, 0)
         if (u.uTimeOfDay >= 0) GLES30.glUniform1f(u.uTimeOfDay, ((timeOfDayHours % 24f) + 24f) % 24f)
         GLES30.glUniform3fv(u.uSunColor, 1, p.sunColor, 0)
@@ -1123,11 +1177,18 @@ class CoastalRenderer(
         GLES30.glUniform3fv(u.uSkyHorizon, 1, p.skyHorizon, 0)
         GLES30.glUniform3fv(u.uFogColor, 1, p.fogColor, 0)
         GLES30.glUniform1f(u.uFogDensity, p.fogDensity)
-        val drawDistMeters = drawChunks.coerceIn(CoastalSettings.MIN_DRAW_CHUNKS, CoastalSettings.MAX_DRAW_CHUNKS) * chunkLength
+        val drawDistMeters = if (effectiveDrawDistSmooth > 1f) effectiveDrawDistSmooth else {
+            drawChunks.coerceIn(CoastalSettings.MIN_DRAW_CHUNKS, CoastalSettings.MAX_DRAW_CHUNKS) * chunkLength
+        }
         GLES30.glUniform1f(u.uDrawDist, drawDistMeters)
         GLES30.glUniform3fv(u.uWaterShallow, 1, p.waterShallow, 0)
         GLES30.glUniform3fv(u.uWaterDeep, 1, p.waterDeep, 0)
-        val snowModeVal = when (weatherMode) {
+        val effWeather = if (weatherMode == CoastalSettings.WEATHER_LIVE) {
+            com.joko.coastalhighway.weather.OpenMeteoWeatherManager.getCachedWeatherMode(appContext)
+        } else {
+            weatherMode
+        }
+        val snowModeVal = when (effWeather) {
             CoastalSettings.WEATHER_LIGHT_SNOW -> 1
             CoastalSettings.WEATHER_HEAVY_SNOW -> 2
             else -> 0
@@ -1289,6 +1350,7 @@ class CoastalRenderer(
 
     private fun clearAllChunks() {
         generationId.incrementAndGet()
+        effectiveDrawDistSmooth = 0f
         readyChunks.clear()
         pendingChunks.clear()
         for (chunk in activeChunks.values) {
