@@ -25,10 +25,46 @@ import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var rootContainer: View
+    private lateinit var statsText: TextView
+    private lateinit var pauseBtn: Button
+    private lateinit var setWallpaperBtn: Button
     private lateinit var glView: GLSurfaceView
     private lateinit var renderer: CoastalRenderer
     private var updatingTimeFromRenderer = false
     private var updatingHeightFromRenderer = false
+    private var glResumed = false
+
+    private fun isLiveWallpaperActive(): Boolean {
+        val wpm = WallpaperManager.getInstance(this)
+        val info = wpm.wallpaperInfo ?: return false
+        return info.component == ComponentName(this, CoastalWallpaperService::class.java)
+    }
+
+    private fun syncWallpaperMode() {
+        val active = isLiveWallpaperActive()
+        if (active) {
+            if (glResumed) {
+                glView.onPause()
+                glResumed = false
+            }
+            glView.visibility = View.GONE
+            rootContainer.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            setWallpaperBtn.visibility = View.GONE
+            pauseBtn.visibility = View.GONE
+            statsText.text = "Live Wallpaper Active"
+        } else {
+            rootContainer.setBackgroundColor(0xFF0B1622.toInt())
+            glView.visibility = View.VISIBLE
+            renderer.resetFrameTimer()
+            if (!glResumed) {
+                glView.onResume()
+                glResumed = true
+            }
+            setWallpaperBtn.visibility = View.VISIBLE
+            pauseBtn.visibility = View.VISIBLE
+        }
+    }
 
     private fun formatHour(hour: Float): String {
         val h = ((hour % 24f) + 24f) % 24f
@@ -49,28 +85,37 @@ class MainActivity : AppCompatActivity() {
         }
 
         val prefs = CoastalSettings.prefs(this)
-        val statsText = findViewById<TextView>(R.id.statsText)
+        rootContainer = findViewById(R.id.rootContainer)
+        statsText = findViewById(R.id.statsText)
         val controlsPanel = findViewById<LinearLayout>(R.id.controlsPanel)
         val toggleHudBtn = findViewById<Button>(R.id.toggleHudBtn)
         val timeModeSpinner = findViewById<Spinner>(R.id.timeModeSpinner)
+        val sunSpinner = findViewById<Spinner>(R.id.sunSpinner)
         val timeLabel = findViewById<TextView>(R.id.timeLabel)
         val timeSeek = findViewById<SeekBar>(R.id.timeSeek)
         val weatherSpinner = findViewById<Spinner>(R.id.weatherSpinner)
+        val homesCheck = findViewById<CheckBox>(R.id.homesCheck)
         val hillsSpinner = findViewById<Spinner>(R.id.hillsSpinner)
+        val roadSpinner = findViewById<Spinner>(R.id.roadSpinner)
+        val safeRoadsCheck = findViewById<CheckBox>(R.id.safeRoadsCheck)
         val fpsSpinner = findViewById<Spinner>(R.id.fpsSpinner)
         val speedLabel = findViewById<TextView>(R.id.speedLabel)
         val speedSeek = findViewById<SeekBar>(R.id.speedSeek)
+        val driveModeCheck = findViewById<CheckBox>(R.id.driveModeCheck)
         val heightLabel = findViewById<TextView>(R.id.heightLabel)
         val heightSeek = findViewById<SeekBar>(R.id.heightSeek)
         val autoHeightCheck = findViewById<CheckBox>(R.id.autoHeightCheck)
-        val roadCheck = findViewById<CheckBox>(R.id.roadCheck)
-        val fogCheck = findViewById<CheckBox>(R.id.fogCheck)
-        val pauseBtn = findViewById<Button>(R.id.pauseBtn)
-        val setWallpaperBtn = findViewById<Button>(R.id.setWallpaperBtn)
+        val scaleLabel = findViewById<TextView>(R.id.scaleLabel)
+        val scaleSeek = findViewById<SeekBar>(R.id.scaleSeek)
+        val drawDistLabel = findViewById<TextView>(R.id.drawDistLabel)
+        val drawDistSeek = findViewById<SeekBar>(R.id.drawDistSeek)
+        pauseBtn = findViewById(R.id.pauseBtn)
+        setWallpaperBtn = findViewById(R.id.setWallpaperBtn)
 
         glView = findViewById(R.id.glSurfaceView)
         glView.setEGLContextClientVersion(3)
-        renderer = CoastalRenderer { fps, worldZ, chunks, hour, height ->
+        glView.setEGLConfigChooser(8, 8, 8, 8, 24, 0)
+        renderer = CoastalRenderer(applicationContext) { fps, worldZ, chunks, hour, height ->
             runOnUiThread {
                 statsText.text = "$fps FPS | Z: ${worldZ}m | Chunks: $chunks"
                 if (renderer.timeMode != CoastalSettings.TIME_MODE_MANUAL) {
@@ -79,7 +124,7 @@ class MainActivity : AppCompatActivity() {
                     timeSeek.progress = (hour * 4f).toInt().coerceIn(0, 95)
                     updatingTimeFromRenderer = false
                 }
-                if (renderer.autoHeight) {
+                if (renderer.autoHeight && !renderer.driveMode) {
                     updatingHeightFromRenderer = true
                     val hi = height.toInt().coerceIn(10, 95)
                     heightLabel.text = "Height: $hi"
@@ -88,7 +133,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        CoastalSettings.applyTo(this, renderer, defaultFpsIndex = 1) // 60 FPS default in preview
+        CoastalSettings.applyTo(this, renderer, defaultFpsIndex = 2) // 60 FPS default in preview
         glView.setRenderer(renderer)
         glView.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
 
@@ -126,6 +171,20 @@ class MainActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
+        sunSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            CoastalSettings.SUN_LABELS,
+        )
+        sunSpinner.setSelection(prefs.getInt(CoastalSettings.KEY_SUN_OVER_WATER, CoastalSettings.SUN_BOTH).coerceIn(0, 2))
+        sunSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                renderer.sunOverWater = pos
+                prefs.edit().putInt(CoastalSettings.KEY_SUN_OVER_WATER, pos).apply()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
         val initHour = prefs.getFloat(CoastalSettings.KEY_TIME_HOURS, 12f)
         timeSeek.progress = (initHour * 4f).toInt().coerceIn(0, 95)
         timeLabel.text = "Time ${formatHour(initHour)}"
@@ -152,7 +211,7 @@ class MainActivity : AppCompatActivity() {
             android.R.layout.simple_spinner_dropdown_item,
             CoastalSettings.WEATHER_LABELS,
         )
-        weatherSpinner.setSelection(prefs.getInt(CoastalSettings.KEY_WEATHER_MODE, CoastalSettings.WEATHER_AUTO).coerceIn(0, 4))
+        weatherSpinner.setSelection(prefs.getInt(CoastalSettings.KEY_WEATHER_MODE, CoastalSettings.WEATHER_AUTO).coerceIn(0, CoastalSettings.WEATHER_LABELS.lastIndex))
         weatherSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 renderer.weatherMode = pos
@@ -180,7 +239,7 @@ class MainActivity : AppCompatActivity() {
             android.R.layout.simple_spinner_dropdown_item,
             CoastalSettings.FPS_LABELS,
         )
-        fpsSpinner.setSelection(prefs.getInt(CoastalSettings.KEY_FPS_CAP, 0).coerceIn(0, CoastalSettings.FPS_VALUES.lastIndex))
+        fpsSpinner.setSelection(prefs.getInt(CoastalSettings.KEY_FPS_CAP, 2).coerceIn(0, CoastalSettings.FPS_VALUES.lastIndex))
         fpsSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 renderer.targetFps = CoastalSettings.FPS_VALUES[pos]
@@ -228,17 +287,103 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putBoolean(CoastalSettings.KEY_AUTO_HEIGHT, isChecked).apply()
         }
 
-        roadCheck.isChecked = prefs.getBoolean(CoastalSettings.KEY_ROAD, true)
-        roadCheck.setOnCheckedChangeListener { _, isChecked ->
-            renderer.includeRoad = isChecked
-            prefs.edit().putBoolean(CoastalSettings.KEY_ROAD, isChecked).apply()
+        fun updateDriveUiState(driving: Boolean) {
+            speedSeek.isEnabled = !driving
+            heightSeek.isEnabled = !driving
+            autoHeightCheck.isEnabled = !driving
+            val alpha = if (driving) 0.42f else 1.0f
+            speedSeek.alpha = alpha
+            heightSeek.alpha = alpha
+            autoHeightCheck.alpha = alpha
+            if (driving) {
+                speedLabel.text = "Speed: Car"
+                heightLabel.text = "Height: Car"
+                if (roadSpinner.selectedItemPosition == CoastalSettings.ROAD_OFF) {
+                    roadSpinner.setSelection(CoastalSettings.ROAD_ALWAYS)
+                    renderer.roadMode = CoastalSettings.ROAD_ALWAYS
+                    prefs.edit().putInt(CoastalSettings.KEY_ROAD_MODE, CoastalSettings.ROAD_ALWAYS).apply()
+                }
+            } else {
+                speedLabel.text = "Speed: ${speedSeek.progress}"
+                heightLabel.text = "Height: ${10 + heightSeek.progress}"
+            }
         }
 
-        fogCheck.isChecked = prefs.getBoolean(CoastalSettings.KEY_FOG, false)
-        fogCheck.setOnCheckedChangeListener { _, isChecked ->
-            renderer.isFoggy = isChecked
-            prefs.edit().putBoolean(CoastalSettings.KEY_FOG, isChecked).apply()
+        val initDrive = prefs.getBoolean(CoastalSettings.KEY_DRIVE_MODE, false)
+        driveModeCheck.isChecked = initDrive
+        driveModeCheck.setOnCheckedChangeListener { _, isChecked ->
+            renderer.driveMode = isChecked
+            prefs.edit().putBoolean(CoastalSettings.KEY_DRIVE_MODE, isChecked).apply()
+            updateDriveUiState(isChecked)
         }
+
+        homesCheck.isChecked = prefs.getBoolean(CoastalSettings.KEY_INCLUDE_HOUSES, true)
+        homesCheck.setOnCheckedChangeListener { _, isChecked ->
+            renderer.includeHouses = isChecked
+            prefs.edit().putBoolean(CoastalSettings.KEY_INCLUDE_HOUSES, isChecked).apply()
+        }
+
+        val initScalePct = prefs.getInt(CoastalSettings.KEY_RENDER_SCALE, 75).coerceIn(50, 100)
+        scaleSeek.progress = ((initScalePct - 50) / 5).coerceIn(0, 10)
+        scaleLabel.text = "Size: $initScalePct%"
+        scaleSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                val pct = 50 + progress * 5
+                renderer.renderScale = pct / 100f
+                scaleLabel.text = "Size: $pct%"
+                prefs.edit().putInt(CoastalSettings.KEY_RENDER_SCALE, pct).apply()
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        val initDrawChunks = prefs.getInt(CoastalSettings.KEY_DRAW_CHUNKS, CoastalSettings.DEFAULT_DRAW_CHUNKS)
+            .coerceIn(CoastalSettings.MIN_DRAW_CHUNKS, CoastalSettings.MAX_DRAW_CHUNKS)
+        drawDistSeek.max = CoastalSettings.MAX_DRAW_CHUNKS - CoastalSettings.MIN_DRAW_CHUNKS
+        drawDistSeek.progress = initDrawChunks - CoastalSettings.MIN_DRAW_CHUNKS
+        drawDistLabel.text = "Draw: ${initDrawChunks * 120}m"
+        drawDistSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                val chunks = CoastalSettings.MIN_DRAW_CHUNKS + progress
+                renderer.drawChunks = chunks
+                drawDistLabel.text = "Draw: ${chunks * 120}m"
+                prefs.edit().putInt(CoastalSettings.KEY_DRAW_CHUNKS, chunks).apply()
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        roadSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            CoastalSettings.ROAD_LABELS,
+        )
+        val initRoad = prefs.getInt(CoastalSettings.KEY_ROAD_MODE, CoastalSettings.ROAD_VARYING).coerceIn(0, 2)
+        val effectiveInitRoad = if (initDrive && initRoad == CoastalSettings.ROAD_OFF) CoastalSettings.ROAD_ALWAYS else initRoad
+        roadSpinner.setSelection(effectiveInitRoad)
+        safeRoadsCheck.isEnabled = initDrive || effectiveInitRoad != CoastalSettings.ROAD_OFF
+        safeRoadsCheck.alpha = if (safeRoadsCheck.isEnabled) 1f else 0.45f
+        safeRoadsCheck.isChecked = prefs.getBoolean(CoastalSettings.KEY_SAFE_ROADS, false)
+        safeRoadsCheck.setOnCheckedChangeListener { _, isChecked ->
+            renderer.safeRoads = isChecked
+            prefs.edit().putBoolean(CoastalSettings.KEY_SAFE_ROADS, isChecked).apply()
+        }
+        roadSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                val effectivePos = if (renderer.driveMode && pos == CoastalSettings.ROAD_OFF) {
+                    roadSpinner.setSelection(CoastalSettings.ROAD_ALWAYS)
+                    CoastalSettings.ROAD_ALWAYS
+                } else {
+                    pos
+                }
+                renderer.roadMode = effectivePos
+                safeRoadsCheck.isEnabled = renderer.driveMode || effectivePos != CoastalSettings.ROAD_OFF
+                safeRoadsCheck.alpha = if (safeRoadsCheck.isEnabled) 1f else 0.45f
+                prefs.edit().putInt(CoastalSettings.KEY_ROAD_MODE, effectivePos).apply()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        updateDriveUiState(initDrive)
 
         pauseBtn.setOnClickListener {
             renderer.isPaused = !renderer.isPaused
@@ -262,12 +407,27 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        renderer.resetFrameTimer()
-        glView.onResume()
+        CoastalWallpaperService.statsListener = { fps, worldZ, chunks, _, _ ->
+            runOnUiThread {
+                if (isLiveWallpaperActive()) {
+                    statsText.text = "$fps FPS | Z: ${worldZ}m | Chunks: $chunks (Live)"
+                }
+            }
+        }
+        syncWallpaperMode()
     }
 
     override fun onPause() {
-        glView.onPause()
+        CoastalWallpaperService.statsListener = null
+        if (glResumed) {
+            glView.onPause()
+            glResumed = false
+        }
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        renderer.release()
+        super.onDestroy()
     }
 }

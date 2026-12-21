@@ -10,6 +10,11 @@ import com.joko.coastalhighway.gl.CoastalRenderer
 
 class CoastalWallpaperService : WallpaperService() {
 
+    companion object {
+        @Volatile
+        var statsListener: ((fps: Int, worldZ: Int, chunks: Int, hour: Float, height: Float) -> Unit)? = null
+    }
+
     override fun onCreateEngine(): Engine = CoastalEngine()
 
     inner class CoastalEngine : Engine() {
@@ -37,8 +42,12 @@ class CoastalWallpaperService : WallpaperService() {
             super.onCreate(surfaceHolder)
             setOffsetNotificationsEnabled(true)
 
-            val defaultFpsIdx = if (isPreview) 1 else 0 // 60 FPS in preview, 30 FPS on home screen
-            val r = CoastalRenderer { _, _, _, _, _ -> }.apply {
+            val defaultFpsIdx = if (isPreview) 2 else 1 // 60 FPS in preview, 30 FPS on home screen (15 FPS also available)
+            val r = CoastalRenderer(applicationContext) { fps, worldZ, chunks, hour, height ->
+                if (!isPreview) {
+                    statsListener?.invoke(fps, worldZ, chunks, hour, height)
+                }
+            }.apply {
                 externalPacing = true
             }
             CoastalSettings.applyTo(this@CoastalWallpaperService, r, defaultFpsIndex = defaultFpsIdx)
@@ -46,6 +55,7 @@ class CoastalWallpaperService : WallpaperService() {
 
             val view = WallpaperGLSurfaceView(this@CoastalWallpaperService).apply {
                 setEGLContextClientVersion(3)
+                setEGLConfigChooser(8, 8, 8, 8, 24, 0)
                 preserveEGLContextOnPause = true
                 setRenderer(r)
                 renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
@@ -96,6 +106,7 @@ class CoastalWallpaperService : WallpaperService() {
             prefListener = null
             glView?.onDestroy()
             glView = null
+            renderer?.release()
             renderer = null
             super.onDestroy()
         }

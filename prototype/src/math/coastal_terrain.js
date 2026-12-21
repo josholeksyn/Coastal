@@ -2,7 +2,7 @@
 // Convention: -X is inland, +X is oceanward, Y = 0 is sea level.
 
 import { fbm2D, ridgedFbm2D } from './noise.js';
-import { evalBeachFactor, evalCoastSpline } from './road_spline.js';
+import { evalBeachFactor, evalBridgeFactor, evalCoastSpline } from './road_spline.js';
 
 function smoothstep(edge0, edge1, x) {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -23,7 +23,10 @@ function lerp(a, b, t) {
 export function sampleTerrainHeight(x, z, steepnessOverride = -1, includeRoad = true) {
   const spline = evalCoastSpline(z);
   const beachFactor = evalBeachFactor(z);
-  const dx = x - spline.x;
+  const bridgeFactor = includeRoad ? evalBridgeFactor(z) : 0;
+  const dxRaw = x - spline.x;
+  const coveNoise = fbm2D(x * 0.014 + 7.1, z * 0.014 - 3.4, 2, 3307);
+  const dx = dxRaw + bridgeFactor * (36.0 + (coveNoise - 0.5) * 24.0);
 
   const autoSteepness = 0.5 + 0.5 * Math.sin(z * 0.0022 + 0.5);
   const steepness = steepnessOverride >= 0 ? steepnessOverride : autoSteepness;
@@ -34,27 +37,31 @@ export function sampleTerrainHeight(x, z, steepnessOverride = -1, includeRoad = 
   const wx = x + warpX;
   const wz = z + warpZ;
 
-  const massifRaw = fbm2D(wx * 0.0055, wz * 0.0055, 5, 4242, 0.42);
-  const massif = Math.pow(smoothstep(0.18, 0.86, massifRaw), 1.25);
+  // Broad low-frequency domes with rounded-cap shaping (derivative -> 0 at summit: zero upside-down Vs)
+  const massifRaw = fbm2D(wx * 0.0038, wz * 0.0038, 3, 4242, 0.36);
+  const massifBase = smoothstep(0.12, 0.88, massifRaw);
+  const massif = 1.0 - Math.pow(1.0 - massifBase, 1.65);
   const gullyMask = smoothstep(0.25, 0.78, fbm2D(wx * 0.022, wz * 0.022, 3, 7711, 0.42));
-  const hills = fbm2D(wx * 0.012, wz * 0.012, 4, 2026, 0.42);
+  const hills = fbm2D(wx * 0.011, wz * 0.011, 4, 2026, 0.40);
   const detail = fbm2D(x * 0.065, z * 0.065, 3, 1337, 0.42) - 0.5;
 
   const benchHeight = spline.y + (hills - 0.5) * lerp(6.0, 2.2, beachFactor) + detail * 1.4;
 
+  // Dramatic Big Sur cliff-wall rise right beside Highway 1 that rounds smoothly into broad domes inland
   const inlandDist = Math.max(0, -dx - 14.0);
-  const talusProfile = Math.pow(Math.min(1.8, inlandDist / 380.0), 1.32) * 380.0;
-  const slopeScale = lerp(0.06, 0.62, steepness);
-  const massifWeight = lerp(0.18, 0.88, steepness);
-  const rollingHills = hills * lerp(12.0, 28.0, steepness) * smoothstep(0, 95, inlandDist);
-  const erosionCut = (1.0 - gullyMask) * lerp(-1.5, -7.5, steepness) * smoothstep(18, 90, inlandDist);
+  const riseT = 1.0 - Math.exp(-inlandDist / 145.0);
+  const farTaper = 1.0 - 0.06 * smoothstep(380.0, 860.0, inlandDist);
+  const maxRidgeH = lerp(24.0, 215.0, steepness);
+  const ridgeProfile = riseT * farTaper * maxRidgeH;
+  const rollingHills = (hills - 0.35) * lerp(10.0, 28.0, steepness) * smoothstep(0, 85, inlandDist);
+  const erosionCut = (1.0 - gullyMask) * lerp(-1.5, -7.5, steepness) * smoothstep(14, 80, inlandDist);
 
   const mountainHeight =
     benchHeight +
-    talusProfile * slopeScale * (0.40 + massif * massifWeight) +
+    ridgeProfile * (0.58 + massif * 0.52) +
     rollingHills +
     erosionCut +
-    detail * lerp(1.5, 4.0, steepness) * smoothstep(0, 55, inlandDist);
+    detail * lerp(1.5, 3.6, steepness) * smoothstep(0, 50, inlandDist);
 
   // Oceanward rocky/sandy bluffs & wide gentle sandy beach coves
   const oceanDist = Math.max(0, dx - 10.0);
@@ -73,13 +80,15 @@ export function sampleTerrainHeight(x, z, steepnessOverride = -1, includeRoad = 
     h = lerp(h, seaFloor, cliffDrop) + coveBluffNoise;
   }
 
-  // Carve flat highway roadbed + smooth inland cut-slope along spline when road is enabled
+  // Carve flat highway roadbed + smooth inland cut-slope along spline when road is enabled (suppressed on bridge spans)
   if (includeRoad) {
-    const absDx = Math.abs(dx);
+    const absDx = Math.abs(dxRaw);
     const roadHalfW = 7.0;
     const shoulderBlend = smoothstep(roadHalfW, roadHalfW + 9.0, absDx);
     const roadbedY = spline.y - 0.70;
-    h = lerp(roadbedY, h, shoulderBlend);
+    const carveWeight = 1.0 - smoothstep(0.05, 0.25, bridgeFactor);
+    const carved = lerp(roadbedY, h, shoulderBlend);
+    h = lerp(h, carved, carveWeight);
   }
 
   return h;

@@ -56,6 +56,7 @@
         <option value="clear">Clear</option>
         <option value="partlyCloudy">Partly Cloudy</option>
         <option value="overcast">Overcast</option>
+        <option value="foggy">Foggy</option>
         <option value="stormy">Stormy</option>
       </select>
     </div>
@@ -76,7 +77,13 @@
     </div>
     <div class="row">
       <label><input id="road-toggle" type="checkbox" checked /> Road</label>
-      <label><input id="fog-toggle" type="checkbox" /> Fog</label>
+      <label><input id="homes-toggle" type="checkbox" checked /> Homes</label>
+      <label for="sun-water-select">Sun:</label>
+      <select id="sun-water-select">
+        <option value="both" selected>Both over Water</option>
+        <option value="sunrise">Sunrise over Water</option>
+        <option value="sunset">Sunset over Water</option>
+      </select>
       <button id="pause-btn" type="button">Pause</button>
       <span id="hud-stats">Loading...</span>
     </div>

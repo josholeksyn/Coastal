@@ -1,8 +1,8 @@
 // Infinite chunk streaming (terrain + road + guardrails + instanced vegetation) + origin rebasing
 
 import * as THREE from 'https://esm.sh/three@0.170.0';
-import { buildTerrainChunkData } from '../math/coastal_terrain.js';
-import { buildRoadChunkData, buildGuardrailChunkData } from '../math/road_spline.js';
+import { buildTerrainChunkData, sampleTerrainHeight } from '../math/coastal_terrain.js';
+import { buildRoadChunkData, buildGuardrailChunkData, buildBridgeChunkData } from '../math/road_spline.js';
 import { buildCanopyChunkData } from './canopy_shell.js';
 
 export class ChunkManager {
@@ -16,8 +16,10 @@ export class ChunkManager {
     this.terrainMaterial = materials.terrainMaterial;
     this.roadMaterial = materials.roadMaterial;
     this.guardrailMaterial = materials.guardrailMaterial;
+    this.bridgeMaterial = materials.bridgeMaterial ?? materials.guardrailMaterial;
     this.canopyMaterial = materials.canopyMaterial;
     this.vegetationManager = opts.vegetationManager ?? null;
+    this.architectureManager = opts.architectureManager ?? null;
 
     this.chunkLength = opts.chunkLength ?? 120;
     this.chunksAhead = opts.chunksAhead ?? 12;
@@ -27,6 +29,7 @@ export class ChunkManager {
     this.originZ = 0;
     this.steepness = -1; // -1 = auto-varying along coast, [0..1] = manual override
     this.includeRoad = true;
+    this.includeHouses = true;
     this.activeChunks = new Map(); // chunkIndex -> { group, zStart, disposableGeoms }
   }
 
@@ -44,6 +47,11 @@ export class ChunkManager {
 
   setIncludeRoad(value) {
     this.includeRoad = value;
+    this._rebuildAll();
+  }
+
+  setIncludeHouses(value) {
+    this.includeHouses = value;
     this._rebuildAll();
   }
 
@@ -119,6 +127,23 @@ export class ChunkManager {
           gMesh.frustumCulled = false;
           group.add(gMesh);
           disposableGeoms.push(gGeom);
+
+          const bData = buildBridgeChunkData({
+            zStart,
+            chunkLength: this.chunkLength,
+            segZ: 40,
+            sampleGroundY: (x, z) => sampleTerrainHeight(x, z, this.steepness, true),
+          });
+          if (bData) {
+            const bGeom = new THREE.BufferGeometry();
+            bGeom.setAttribute('position', new THREE.BufferAttribute(bData.positions, 3));
+            bGeom.setAttribute('normal', new THREE.BufferAttribute(bData.normals, 3));
+            bGeom.setIndex(new THREE.BufferAttribute(bData.indices, 1));
+            const bMesh = new THREE.Mesh(bGeom, this.bridgeMaterial);
+            bMesh.frustumCulled = false;
+            group.add(bMesh);
+            disposableGeoms.push(bGeom);
+          }
         }
 
         // 3b. Forest canopy shell mesh
@@ -152,6 +177,19 @@ export class ChunkManager {
           });
           for (const vm of vegMeshes) {
             group.add(vm);
+          }
+        }
+
+        // 5. Sparse procedural coastal homes (hillside Big Sur pavilions + Malibu beach houses)
+        if (this.architectureManager && this.includeHouses) {
+          const houseMeshes = this.architectureManager.buildChunkHouses({
+            zStart,
+            chunkLength: this.chunkLength,
+            steepness: this.steepness,
+            includeRoad: this.includeRoad,
+          });
+          for (const hm of houseMeshes) {
+            group.add(hm);
           }
         }
 

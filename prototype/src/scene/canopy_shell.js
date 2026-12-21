@@ -19,7 +19,9 @@ export function evalForestMask(x, z, steepness, includeRoad, terrainY, slope) {
   if (dx > 22.0 || dx < -420.0) return 0;
 
   const macro = fbm2D(x * 0.012, z * 0.012, 3, 6101, 0.48);
-  const zoneBias = smoothstep(20, -18, dx) * (1 - smoothstep(-240, -400, dx));
+  const roadWarp = (fbm2D(x * 0.024, z * 0.024, 2, 6105) - 0.5) * 42.0;
+  const dxWarped = dx + roadWarp;
+  const zoneBias = smoothstep(14, -26, dxWarped) * (1 - smoothstep(-230, -390, dx));
   const altFade = 1 - smoothstep(85, 155, terrainY);
   const cliffFade = 1 - smoothstep(0.45, 0.72, slope);
 
@@ -39,15 +41,15 @@ function sampleCanopySurface(x, z, steepness, includeRoad) {
   const domeB = Math.abs(Math.sin(x * 0.24 + domeA * 2.8) * Math.cos(z * 0.24 - domeA * 2.3));
   const crownOffset = 2.4 + domeA * 3.0 + domeB * 2.2;
 
-  const heightAboveTerrain = -0.6 + (crownOffset + 0.6) * edgeT;
+  const heightAboveTerrain = -0.15 + (crownOffset + 0.15) * edgeT;
   return [terrainY + heightAboveTerrain, edgeT];
 }
 
 export function buildCanopyChunkData({ zStart, chunkLength = 120, steepness = -1, includeRoad = true }) {
   const xMin = -320;
   const xMax = 28;
-  const segX = 52;
-  const segZ = 36;
+  const segX = 76;
+  const segZ = 48;
   const cols = segX + 1;
   const rows = segZ + 1;
   const vertCount = cols * rows;
@@ -99,29 +101,43 @@ export function buildCanopyChunkData({ zStart, chunkLength = 120, steepness = -1
   const positions = new Float32Array(vertCount * 3);
   const normals = new Float32Array(vertCount * 3);
   const eps = 1.6;
-  for (let i = 0; i < vertCount; i++) {
-    const x = worldX[i];
-    const z = worldZ[i];
-    positions[i * 3] = x;
-    positions[i * 3 + 1] = worldY[i];
-    positions[i * 3 + 2] = z;
+  for (let iz = 0; iz < rows; iz++) {
+    for (let ix = 0; ix < cols; ix++) {
+      const i = iz * cols + ix;
+      const x = worldX[i];
+      const z = worldZ[i];
+      positions[i * 3] = x;
+      positions[i * 3 + 1] = worldY[i];
+      positions[i * 3 + 2] = z;
 
-    if (crownH[i] > 0.01) {
-      const hL = sampleCanopySurface(x - eps, z, steepness, includeRoad)[0];
-      const hR = sampleCanopySurface(x + eps, z, steepness, includeRoad)[0];
-      const hD = sampleCanopySurface(x, z - eps, steepness, includeRoad)[0];
-      const hU = sampleCanopySurface(x, z + eps, steepness, includeRoad)[0];
-      const nx = hL - hR;
-      const ny = 2 * eps;
-      const nz = hD - hU;
-      const len = Math.hypot(nx, ny, nz);
-      normals[i * 3] = nx / len;
-      normals[i * 3 + 1] = ny / len;
-      normals[i * 3 + 2] = nz / len;
-    } else {
-      normals[i * 3] = 0;
-      normals[i * 3 + 1] = 1;
-      normals[i * 3 + 2] = 0;
+      if (crownH[i] > 0.01) {
+        let nx, ny, nz;
+        if (ix > 0 && ix < cols - 1 && iz > 0 && iz < rows - 1) {
+          // Fast interior grid normal (avoids 12 extra terrain heightfield queries per vertex)
+          const dxSpan = Math.max(0.5, worldX[i + 1] - worldX[i - 1]);
+          const dzSpan = Math.max(0.5, worldZ[i + cols] - worldZ[i - cols]);
+          nx = (worldY[i - 1] - worldY[i + 1]) / dxSpan;
+          ny = 1.0;
+          nz = (worldY[i - cols] - worldY[i + cols]) / dzSpan;
+        } else {
+          // Exact border normal so adjacent chunk seams remain C1-continuous
+          const hL = sampleCanopySurface(x - eps, z, steepness, includeRoad)[0];
+          const hR = sampleCanopySurface(x + eps, z, steepness, includeRoad)[0];
+          const hD = sampleCanopySurface(x, z - eps, steepness, includeRoad)[0];
+          const hU = sampleCanopySurface(x, z + eps, steepness, includeRoad)[0];
+          nx = hL - hR;
+          ny = 2 * eps;
+          nz = hD - hU;
+        }
+        const len = Math.hypot(nx, ny, nz);
+        normals[i * 3] = nx / len;
+        normals[i * 3 + 1] = ny / len;
+        normals[i * 3 + 2] = nz / len;
+      } else {
+        normals[i * 3] = 0;
+        normals[i * 3 + 1] = 1;
+        normals[i * 3 + 2] = 0;
+      }
     }
   }
 
