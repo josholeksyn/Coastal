@@ -852,6 +852,28 @@
                         android:textSize="14sp" />
 
                     <Button
+                        android:id="@+id/privacyBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginBottom="10dp"
+                        android:background="@drawable/bg_button_rounded"
+                        android:backgroundTint="#23374C"
+                        android:text="Privacy Policy"
+                        android:textColor="#DCEBFF"
+                        android:textSize="14sp" />
+
+                    <Button
+                        android:id="@+id/termsBtn"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginBottom="10dp"
+                        android:background="@drawable/bg_button_rounded"
+                        android:backgroundTint="#23374C"
+                        android:text="Terms of Service"
+                        android:textColor="#DCEBFF"
+                        android:textSize="14sp" />
+
+                    <Button
                         android:id="@+id/resetDefaultsBtn"
                         android:layout_width="match_parent"
                         android:layout_height="48dp"

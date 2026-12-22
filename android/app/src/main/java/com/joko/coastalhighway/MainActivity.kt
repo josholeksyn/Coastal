@@ -191,6 +191,8 @@ open class MainActivity : AppCompatActivity() {
         val drawDistSeek = findViewById<SeekBar>(R.id.drawDistSeek)
         val resetDefaultsBtn = findViewById<Button>(R.id.resetDefaultsBtn)
         val moreJokoBtn = findViewById<Button>(R.id.moreJokoBtn)
+        val privacyBtn = findViewById<Button>(R.id.privacyBtn)
+        val termsBtn = findViewById<Button>(R.id.termsBtn)
         pauseBtn = findViewById(R.id.pauseBtn)
 
         // Measure home page cleanly; cap sub-page height at ~58% so the coastline stays framed above
@@ -577,6 +579,30 @@ open class MainActivity : AppCompatActivity() {
                     Intent(
                         Intent.ACTION_VIEW,
                         android.net.Uri.parse("https://play.google.com/store/apps/developer?id=Joko+Interactive"),
+                    )
+                )
+            } catch (_: Exception) {
+            }
+        }
+
+        privacyBtn.setOnClickListener {
+            try {
+                startActivity(
+                    Intent(
+                        Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://joko-interactive.github.io/coastra/privacy-policy.html"),
+                    )
+                )
+            } catch (_: Exception) {
+            }
+        }
+
+        termsBtn.setOnClickListener {
+            try {
+                startActivity(
+                    Intent(
+                        Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://joko-interactive.github.io/coastra/terms-of-service.html"),
                     )
                 )
             } catch (_: Exception) {
