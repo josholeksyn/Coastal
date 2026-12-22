@@ -386,7 +386,7 @@ open class MainActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
 
-        val initHeight = prefs.getInt(CoastalSettings.KEY_HEIGHT, 90).coerceIn(10, 90)
+        val initHeight = prefs.getInt(CoastalSettings.KEY_HEIGHT, CoastalSettings.DEFAULT_HEIGHT).coerceIn(10, 90)
         heightSeek.progress = initHeight - 10
         heightLabel.text = "Height: $initHeight"
         heightSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -567,7 +567,13 @@ open class MainActivity : AppCompatActivity() {
                 .setPositiveButton("Reset") { _, _ ->
                     CoastalSettings.resetDefaults(this)
                     CoastalSettings.applyTo(this, renderer, defaultFpsIndex = CoastalSettings.DEFAULT_FPS_INDEX)
-                    recreate()
+                    // Relaunch without savedInstanceState so Android doesn't restore stale CheckBox/SeekBar/Spinner states
+                    val restart = Intent(this, javaClass).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                    }
+                    finish()
+                    startActivity(restart)
+                    overridePendingTransition(0, 0)
                 }
                 .setNegativeButton("Cancel", null)
                 .show()

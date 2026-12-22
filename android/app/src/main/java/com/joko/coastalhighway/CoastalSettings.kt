@@ -35,6 +35,7 @@ object CoastalSettings {
     )
 
     const val DEFAULT_SPEED = 20
+    const val DEFAULT_HEIGHT = 50
     const val MIN_DRAW_CHUNKS = 8
     const val MAX_DRAW_CHUNKS = 18
     const val DEFAULT_DRAW_CHUNKS = 13 // Balanced default: 1560m
@@ -103,7 +104,7 @@ object CoastalSettings {
         renderer.weatherMode = p.getInt(KEY_WEATHER_MODE, defaultWeatherMode(context)).coerceIn(0, WEATHER_LABELS.lastIndex)
         renderer.steepness = HILLS_VALUES[hillsIdx]
         renderer.speed = p.getInt(KEY_SPEED, DEFAULT_SPEED).toFloat()
-        renderer.heightOffset = p.getInt(KEY_HEIGHT, 90).toFloat()
+        renderer.heightOffset = p.getInt(KEY_HEIGHT, DEFAULT_HEIGHT).toFloat()
         renderer.autoHeight = p.getBoolean(KEY_AUTO_HEIGHT, true)
         val driveMode = p.getBoolean(KEY_DRIVE_MODE, false)
         renderer.driveMode = driveMode
@@ -118,6 +119,6 @@ object CoastalSettings {
     }
 
     fun resetDefaults(context: Context) {
-        prefs(context).edit().clear().apply()
+        prefs(context).edit().clear().commit()
     }
 }

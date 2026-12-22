@@ -38,7 +38,7 @@ class CoastalRenderer(
     @Volatile var timeOfDayHours: Float = 12f
     @Volatile var weatherMode: Int = CoastalSettings.WEATHER_AUTO
     @Volatile var speed: Float = 20f
-    @Volatile var heightOffset: Float = 90f
+    @Volatile var heightOffset: Float = 50f
     @Volatile var autoHeight: Boolean = true
     @Volatile var steepness: Float = -1f
         set(value) {
